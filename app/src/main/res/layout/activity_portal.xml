@@ -180,6 +180,19 @@
                 android:textSize="17sp"
                 android:textStyle="bold" />
 
+            <!-- Galería (v1.1.8): manda un video o una foto de la
+                 galería del teléfono a la tele vinculada. -->
+            <Button
+                android:id="@+id/btnGaleria"
+                android:layout_width="match_parent"
+                android:layout_height="52dp"
+                android:layout_marginTop="12dp"
+                android:background="@drawable/bg_gradient_button"
+                android:text="Galería"
+                android:textColor="@color/neo_text"
+                android:textSize="17sp"
+                android:textStyle="bold" />
+
             <!-- Favoritos -->
             <LinearLayout
                 android:layout_width="match_parent"

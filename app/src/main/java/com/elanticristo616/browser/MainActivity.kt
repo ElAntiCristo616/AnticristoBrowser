@@ -2,6 +2,7 @@ package com.elanticristo616.browser
 
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.view.View
 import android.widget.Toast
@@ -52,6 +53,23 @@ class MainActivity : AppCompatActivity() {
             conectarPorIp(); true
         }
         binding.btnBuscarTeles.setOnClickListener { buscarTeles() }
+
+        // Compartir desde la Galería (v1.1.8, ACTION_SEND): el
+        // video o la foto se manda cuando haya tele vinculada
+        // (el lobby lo toma en onResume). Si no hay tele
+        // guardada, se avisa para que se conecte una.
+        sharedUri(intent)?.let { uri ->
+            GalleryCast.offerSharedUri(uri)
+            if (TargetStore.load(this) == null &&
+                prefs.getString("last_ip", null) == null
+            ) {
+                Toast.makeText(
+                    this,
+                    "Video recibido. Conecta una tele para mandarlo.",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }
 
         val savedIp = prefs.getString("last_ip", null)
         if (savedIp != null) {
@@ -151,6 +169,21 @@ class MainActivity : AppCompatActivity() {
         if (entrar) {
             startActivity(Intent(this, PortalActivity::class.java))
             finish()
+        }
+    }
+
+    /** URI del video/foto compartido desde la Galería
+     *  (ACTION_SEND o ACTION_SEND_MULTIPLE: solo el primero).
+     *  Null si el intent no trae nada para mandar. */
+    @Suppress("DEPRECATION")
+    private fun sharedUri(intent: Intent): Uri? {
+        return when (intent.action) {
+            Intent.ACTION_SEND ->
+                intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
+            Intent.ACTION_SEND_MULTIPLE ->
+                intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)
+                    ?.firstOrNull()
+            else -> null
         }
     }
 

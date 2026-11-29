@@ -317,15 +317,21 @@ class DlnaClient(
 
         /** Metadatos DIDL-Lite mínimos para SetAVTransportURI. */
         fun didlLite(url: String, title: String): String {
+            val lower = url.lowercase()
             val mime = when {
-                url.lowercase().contains(".mp3") -> "audio/mpeg"
-                url.lowercase().contains(".m4a") -> "audio/mp4"
+                lower.contains(".mp3") -> "audio/mpeg"
+                lower.contains(".m4a") -> "audio/mp4"
+                // Fotos de la galería (la URL local lleva el nombre):
+                lower.endsWith(".jpg") || lower.endsWith(".jpeg") -> "image/jpeg"
+                lower.endsWith(".png") -> "image/png"
+                lower.endsWith(".webp") -> "image/webp"
+                lower.endsWith(".gif") -> "image/gif"
                 else -> "video/mp4"
             }
-            val cls = if (mime.startsWith("audio")) {
-                "object.item.audioItem.musicTrack"
-            } else {
-                "object.item.videoItem"
+            val cls = when {
+                mime.startsWith("audio") -> "object.item.audioItem.musicTrack"
+                mime.startsWith("image") -> "object.item.imageItem.photo"
+                else -> "object.item.videoItem"
             }
             return "<DIDL-Lite xmlns=\"urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/\" " +
                 "xmlns:dc=\"http://purl.org/dc/elements/1.1/\" " +

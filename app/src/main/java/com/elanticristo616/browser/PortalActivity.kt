@@ -1,8 +1,10 @@
 package com.elanticristo616.browser
 
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.graphics.drawable.GradientDrawable
+import android.net.Uri
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
@@ -11,6 +13,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
@@ -37,6 +40,12 @@ import kotlinx.coroutines.launch
  * - Historial: links recientes con fecha y hora; tocar uno lo
  *   reabre, ✕ borra esa entrada, «Limpiar» borra todo.
  * - CERO accesos directos fijos (los 5 shortcuts se eliminaron).
+ * - Galería (v1.1.8): un video o una foto de la galería del
+ *   teléfono se copia al caché, se sirve por el servidor local
+ *   y se manda a la tele elegida en la hoja de destinos (Roku:
+ *   Reproductor de Roku; Chromecast/DLNA: la URL local).
+ *   También se recibe al compartir desde la Galería
+ *   (ACTION_SEND): el video espera a que haya tele vinculada.
  * - «Cambiar» vuelve a la puerta para vincular otra tele.
  * - «Desconectar» (v1.1.2) suelta la tele vinculada sin salir
  *   del lobby: para lo que suene, cierra la sesión y olvida la
@@ -52,6 +61,17 @@ class PortalActivity : AppCompatActivity() {
     private enum class Screen { INICIO, FAVORITOS, HISTORIAL }
 
     private var currentScreen = Screen.INICIO
+
+    /** Selector del sistema para elegir un video o una foto de
+     *  la galería (ACTION_OPEN_DOCUMENT: sin permiso de
+     *  almacenamiento, la URI se copia al caché). */
+    private val galleryPicker = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode != Activity.RESULT_OK) return@registerForActivityResult
+        val uri = result.data?.data ?: return@registerForActivityResult
+        prepararLocal(uri)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -88,6 +108,9 @@ class PortalActivity : AppCompatActivity() {
         binding.etLink.setOnEditorActionListener { _, _, _ ->
             transmitirLink(); true
         }
+
+        // Galería (v1.1.8): video o foto del teléfono a la tele.
+        binding.btnGaleria.setOnClickListener { abrirGaleria() }
 
         // Favoritos
         binding.tvAgregarFav.setOnClickListener { agregarFavorito() }
@@ -166,6 +189,9 @@ class PortalActivity : AppCompatActivity() {
         updateTvCard()
         refreshFavorites()
         refreshHistory()
+        // Compartido desde la Galería (ACTION_SEND): el video
+        // espera aquí hasta que haya tele vinculada.
+        GalleryCast.takePendingUri()?.let { prepararLocal(it) }
     }
 
     override fun onDestroy() {
@@ -218,6 +244,7 @@ class PortalActivity : AppCompatActivity() {
                 binding.cardTv.visibility = View.VISIBLE
                 linkPill.visibility = View.VISIBLE
                 binding.btnTransmitir.visibility = View.VISIBLE
+                binding.btnGaleria.visibility = View.VISIBLE
                 favHeader.visibility = View.VISIBLE
                 binding.rowFavoritos.parent?.let {
                     (it as View).visibility = View.VISIBLE
@@ -236,6 +263,7 @@ class PortalActivity : AppCompatActivity() {
                 binding.cardTv.visibility = View.GONE
                 linkPill.visibility = View.GONE
                 binding.btnTransmitir.visibility = View.GONE
+                binding.btnGaleria.visibility = View.GONE
                 favHeader.visibility = View.VISIBLE
                 binding.rowFavoritos.parent?.let {
                     (it as View).visibility = View.VISIBLE
@@ -253,6 +281,7 @@ class PortalActivity : AppCompatActivity() {
                 binding.cardTv.visibility = View.GONE
                 linkPill.visibility = View.GONE
                 binding.btnTransmitir.visibility = View.GONE
+                binding.btnGaleria.visibility = View.GONE
                 favHeader.visibility = View.GONE
                 binding.rowFavoritos.parent?.let {
                     (it as View).visibility = View.GONE
@@ -423,6 +452,94 @@ class PortalActivity : AppCompatActivity() {
                 ).show()
                 abrirNavegador(link)
             }
+        }
+    }
+
+    // ---------- Galería (v1.1.8) ----------
+
+    /** Abre el selector del sistema para elegir un video o una
+     *  foto de la galería. Sin permiso de almacenamiento: la URI
+     *  elegida se copia al caché en prepararLocal. */
+    private fun abrirGaleria() {
+        if (UniversalCast.activeTarget() == null) {
+            Toast.makeText(this, "Primero conecta una tele.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "video/*"
+            putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("video/*", "image/*"))
+        }
+        galleryPicker.launch(intent)
+    }
+
+    /** Copia el archivo elegido al caché y sigue a elegir la
+     *  tele de destino. También lo usa el video compartido
+     *  desde la Galería (ACTION_SEND). */
+    private fun prepararLocal(uri: Uri) {
+        binding.btnGaleria.isEnabled = false
+        Toast.makeText(this, "Copiando…", Toast.LENGTH_SHORT).show()
+        lifecycleScope.launch {
+            val media = GalleryCast.copyToCache(this@PortalActivity, uri)
+            if (media == null) {
+                binding.btnGaleria.isEnabled = true
+                Toast.makeText(
+                    this@PortalActivity,
+                    "No pude leer ese archivo de la galería.",
+                    Toast.LENGTH_LONG
+                ).show()
+                return@launch
+            }
+            elegirDestinoLocal(media)
+        }
+    }
+
+    /** Hoja de destinos (la misma de «Buscar teles»): la tele
+     *  elegida recibe el archivo local. */
+    private fun elegirDestinoLocal(media: GalleryCast.LocalMedia) {
+        lifecycleScope.launch {
+            val targets = try {
+                DeviceDiscovery.discoverAll(this@PortalActivity)
+            } catch (e: Exception) {
+                emptyList()
+            }
+            binding.btnGaleria.isEnabled = true
+            if (targets.isEmpty()) {
+                Toast.makeText(
+                    this@PortalActivity,
+                    "No encontré teles en este Wi-Fi. Revisa que la tele " +
+                        "esté prendida y en la misma red que el teléfono.",
+                    Toast.LENGTH_LONG
+                ).show()
+                return@launch
+            }
+            DestinationPicker.show(
+                this@PortalActivity, targets,
+                onPick = { target -> transmitirLocal(target, media) },
+                onSearch = { elegirDestinoLocal(media) }
+            )
+        }
+    }
+
+    /** Vincula la tele elegida (como en la puerta) y le manda
+     *  el archivo local por la URL del servidor. */
+    private fun transmitirLocal(target: CastTarget, media: GalleryCast.LocalMedia) {
+        lifecycleScope.launch {
+            UniversalCast.releasePreviousCast(target)
+            CastSession.activeTarget = target
+            TargetStore.save(this@PortalActivity, target)
+            if (target is RokuCastTarget) {
+                CastSession.rokuIp = target.ip
+                CastSession.rokuName = target.name
+                CastSession.tvWarning = null
+                getSharedPreferences("roku", Context.MODE_PRIVATE).edit()
+                    .putString("last_ip", target.ip)
+                    .putString("last_name", target.name)
+                    .apply()
+            }
+            updateTvCard()
+            val res = GalleryCast.castLocal(this@PortalActivity, target, media)
+            Toast.makeText(this@PortalActivity, res.message, Toast.LENGTH_LONG).show()
         }
     }
 

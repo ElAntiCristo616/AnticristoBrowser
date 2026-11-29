@@ -12,6 +12,7 @@ import java.net.Inet4Address
 import java.net.NetworkInterface
 import java.net.ServerSocket
 import java.net.Socket
+import java.net.URLEncoder
 import kotlin.concurrent.thread
 
 /**
@@ -105,7 +106,11 @@ class MediaServer(port: Int) {
                     handleReceiverCallback(out, method, path, headers, reader)
                 path.startsWith("/go/") ->
                     handleRedirect(out, method, path)
-                path == "/media" ->
+                // /media o /media/<nombre>: el nombre solo va para
+                // que la tele sepa la extensión (Chromecast y DLNA
+                // sacan el MIME de ahí); el archivo servido es
+                // siempre el de `file`, se ignore lo que venga.
+                path == "/media" || path.startsWith("/media/") ->
                     handleMedia(out, method, headers["range"])
                 else ->
                     writeStatus(out, 404, "Not Found", "text/plain", "Sin archivo".toByteArray())
@@ -252,11 +257,18 @@ class MediaServer(port: Int) {
 
     /** URL local del archivo que se está sirviendo, o null si no hay.
      *  Usa la IP del Wi-Fi (nunca la de los datos móviles): si la URL
-     *  llevara la IP del operador, la tele no podría bajar el archivo. */
+     *  llevara la IP del operador, la tele no podría bajar el archivo.
+     *  Lleva el nombre del archivo para que la tele sepa la extensión
+     *  (Chromecast y DLNA sacan el MIME de ahí). */
     fun mediaUrl(context: Context? = null): String? {
         val f = file ?: return null
         val ip = localIp(context) ?: return null
-        return "http://$ip:$listeningPort/media"
+        val encoded = try {
+            URLEncoder.encode(f.name, "UTF-8")
+        } catch (e: Exception) {
+            f.name
+        }
+        return "http://$ip:$listeningPort/media/$encoded"
     }
 
     companion object {

@@ -321,6 +321,11 @@ object GoogleCastManager {
             fmt == "hls" || lower.contains(".m3u8") -> "application/x-mpegURL"
             fmt == "dash" || lower.contains(".mpd") -> "application/dash+xml"
             fmt == "mp3" || lower.contains(".mp3") -> "audio/mpeg"
+            // Fotos de la galería (la URL local lleva el nombre):
+            lower.endsWith(".jpg") || lower.endsWith(".jpeg") -> "image/jpeg"
+            lower.endsWith(".png") -> "image/png"
+            lower.endsWith(".webp") -> "image/webp"
+            lower.endsWith(".gif") -> "image/gif"
             else -> "video/mp4"
         }
     }
