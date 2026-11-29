@@ -40,10 +40,13 @@ import kotlinx.coroutines.launch
  * - Historial: links recientes con fecha y hora; tocar uno lo
  *   reabre, ✕ borra esa entrada, «Limpiar» borra todo.
  * - CERO accesos directos fijos (los 5 shortcuts se eliminaron).
- * - Galería (v1.1.8): un video o una foto de la galería del
- *   teléfono se copia al caché, se sirve por el servidor local
- *   y se manda a la tele elegida en la hoja de destinos (Roku:
- *   Reproductor de Roku; Chromecast/DLNA: la URL local).
+ * - Galería (v1.1.8; v1.1.9 por el canal receptor): un video o
+ *   una foto de la galería del teléfono se copia al caché, se
+ *   sirve por el servidor local y se manda a la tele elegida en
+ *   la hoja de destinos por el mismo camino que los videos de
+ *   internet (Roku: canal receptor WVC; Chromecast/DLNA: la URL
+ *   local). La v1.1.8 lo mandaba a Roku por el Reproductor
+ *   (2213) y se abría vacío sin reproducir nada.
  *   También se recibe al compartir desde la Galería
  *   (ACTION_SEND): el video espera a que haya tele vinculada.
  * - «Cambiar» vuelve a la puerta para vincular otra tele.

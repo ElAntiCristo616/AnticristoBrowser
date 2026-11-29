@@ -31,6 +31,10 @@ object CastSession {
     /** Canal receptor con el que se está transmitiendo ahora mismo. */
     var receiver: WvcReceiver? = null
 
+    /** Título de lo que se está transmitiendo (para la barra del
+     *  navegador cuando se mandó desde el lobby, p. ej. Galería). */
+    var receiverTitle: String? = null
+
     /** Sesión actual del receptor (cambia con cada transmisión). */
     var receiverSession: String = newSessionId()
         private set

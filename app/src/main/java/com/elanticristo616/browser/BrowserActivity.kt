@@ -310,6 +310,26 @@ class BrowserActivity : AppCompatActivity() {
                 }
             }
         }
+        // v1.1.9: si se está transmitiendo por WVC (p. ej. un video
+        // de galería mandado desde el lobby) y la barra está oculta,
+        // se muestra para poder pausar/adelantar desde aquí. Sin
+        // esto la barra solo aparecía al transmitir desde el propio
+        // navegador.
+        if (CastSession.receiver != null &&
+            binding.castBar.visibility != View.VISIBLE
+        ) {
+            castActive = true
+            isPlayingNow = CastSession.receiverState == "playing"
+            currentTitle = CastSession.receiverTitle ?: "Video"
+            binding.tvPlayerTitle.text = currentTitle
+            binding.tvCastBarStatus.text = "Transmitiendo a la tele…"
+            binding.castBar.visibility = View.VISIBLE
+            binding.btnPlayerPlay.setImageResource(
+                if (isPlayingNow) R.drawable.ic_pause else R.drawable.ic_play
+            )
+            updateSpeedButton()
+            iniciarSondeoPosicion()
+        }
     }
 
     override fun onPause() {

@@ -152,6 +152,7 @@ object CastHelper {
             )
         }
         CastSession.receiver = receiver
+        CastSession.receiverTitle = title
         CastSession.receiverState = "buffering"
         CastSession.receiverPosition = -1.0
         CastSession.receiverDuration = -1.0

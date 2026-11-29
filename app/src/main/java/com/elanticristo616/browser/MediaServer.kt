@@ -17,9 +17,10 @@ import kotlin.concurrent.thread
 
 /**
  * Servidor HTTP local en el teléfono (solo red Wi-Fi local, sin internet).
- * Sirve el archivo elegido para que el Reproductor de Roku (canal 2213)
- * lo reproduzca con ECP: /launch/2213?contentID=<url-local>&mediaType=...
- * Soporta Range (206 Partial Content) para que la Roku pueda buscar/adelantar.
+ * Sirve el archivo elegido para que el canal receptor WVC (o la tele
+ * Chromecast/DLNA) lo reproduzca: la URL local es
+ * http://<ip-wifi>:<puerto>/media/<nombre>.
+ * Soporta Range (206 Partial Content) para que la tele pueda buscar/adelantar.
  * Implementación propia con java.net.ServerSocket: sin dependencias externas.
  */
 class MediaServer(port: Int) {
@@ -344,14 +345,6 @@ class MediaServer(port: Int) {
                 "webp" -> "image/webp"
                 "gif" -> "image/gif"
                 else -> "application/octet-stream"
-            }
-        }
-
-        fun mediaTypeFor(name: String): String {
-            return when (name.substringAfterLast('.', "").lowercase()) {
-                "mp3", "m4a", "ogg", "wav" -> "song"
-                "jpg", "jpeg", "png", "webp", "gif" -> "photo"
-                else -> "movie"
             }
         }
     }

@@ -9,22 +9,26 @@ import java.io.File
 import java.io.FileOutputStream
 
 /**
- * CuteNovna Browser v1.1.8 — GALERÍA: mandar un video o una
+ * CuteNovna Browser v1.1.9 — GALERÍA: mandar un video o una
  * foto de la galería del teléfono a la tele vinculada.
  *
  * El camino es el servidor HTTP local que ya existía
  * (MediaServer): el archivo se copia al caché de la app (las
  * URIs de la Galería se pueden revocar), se sirve en
  * /media/<nombre> con Range (la tele puede buscar/adelantar) y
- * se manda la URL local al destino elegido:
- *  - Roku: ECP /launch/2213 (Reproductor de Roku) con
- *    contentID=<url-local> y mediaType=movie/song/photo.
- *  - Chromecast / DLNA: la misma URL local como URL de medio
- *    (UniversalCast, como cualquier video directo).
+ * se manda la URL local al destino elegido por el mismo camino
+ * que los videos de internet (canal receptor WVC en Roku,
+ * URL directa en Chromecast/DLNA).
+ * La v1.1.8 mandaba la galería a Roku por ECP /launch/2213
+ * (Reproductor de Roku) y el Reproductor se abría vacío en su
+ * pantalla de ayuda sin reproducir nada (verificado en la tele
+ * de Remy 2026-11-29): por WVC la barra de la app además sí
+ * maneja el video.
  * La URL local solo existe en la misma Wi-Fi, igual que el
- * servidor actual. Sin permiso de almacenamiento: se usa el
- * selector del sistema (ACTION_OPEN_DOCUMENT) y el intent
- * ACTION_SEND de la Galería.
+ * servidor actual. El teléfono ES el servidor: la app debe
+ * quedar abierta mientras suena el video. Sin permiso de
+ * almacenamiento: se usa el selector del sistema
+ * (ACTION_OPEN_DOCUMENT) y el intent ACTION_SEND de la Galería.
  */
 object GalleryCast {
 
@@ -143,8 +147,9 @@ object GalleryCast {
 
     /**
      * Sirve el archivo en el servidor local y lo manda al
-     * destino elegido con la URL local. El destino ya debe estar
-     * como tele activa (lo pone quien llama, como en el lobby).
+     * destino elegido con la URL local, por el mismo camino que
+     * los videos de internet. El destino ya debe estar como tele
+     * activa (lo pone quien llama, como en el lobby).
      */
     suspend fun castLocal(
         context: Context,
@@ -166,67 +171,40 @@ object GalleryCast {
                 false,
                 "No encontré la IP de tu Wi-Fi. Revisa que estés conectado al Wi-Fi."
             )
-        if (target is RokuCastTarget) {
-            return castLocalToRoku(target, url, media)
+        // Tipo de medio y formato para el canal receptor WVC
+        // (video | audio | image; fmt mp4 | mp3). Las fotos van
+        // como image, el audio como audio/mp3 y el video como
+        // video/mp4 (archivo directo, sea mp4, mkv o mov).
+        val mediaKind = when {
+            media.isPhoto -> "image"
+            media.mime.startsWith("audio/") -> "audio"
+            else -> "video"
         }
-        val fmt = if (media.mime == "audio/mpeg") "mp3" else "mp4"
-        return try {
-            target.castVideo(context, url, media.displayName, fmt, null)
+        val fmt = if (mediaKind == "audio") "mp3" else "mp4"
+        val res = try {
+            if (target is RokuCastTarget) {
+                // RokuCastTarget.castVideo fija media="video": aquí
+                // se pasa el tipo real (video/audio/image) por el
+                // mismo CastHelper.castUrl de los videos de internet.
+                CastHelper.castUrl(
+                    context, RokuClient(target.ip), url,
+                    media.displayName, mediaKind, fmt, null
+                )
+            } else {
+                target.castVideo(context, url, media.displayName, fmt, null)
+            }
         } catch (e: Exception) {
             CastHelper.CastResult(
                 false,
                 "No se pudo mandar el video: ${e.message}"
             )
         }
-    }
-
-    /** Roku: Reproductor de Roku (canal 2213) por ECP con la URL
-     *  local y su mediaType (movie/song/photo). */
-    private suspend fun castLocalToRoku(
-        target: RokuCastTarget,
-        url: String,
-        media: LocalMedia
-    ): CastHelper.CastResult {
-        val client = RokuClient(target.ip)
-        val check = try {
-            client.checkReachable()
-        } catch (e: Exception) {
-            null
-        }
-        if (check != null && !check.reachable) {
-            return CastHelper.CastResult(
-                false,
-                "La tele no respondió en esa IP (${check.detalle()}). " +
-                    "Revisa que esté prendida y en el mismo Wi-Fi."
-            )
-        }
-        val mediaType = MediaServer.mediaTypeFor(media.file.name)
-        val code = try {
-            client.launchCode("2213", url, mediaType)
-        } catch (e: RokuException) {
-            return CastHelper.CastResult(false, CastHelper.motivoDe(e))
-        }
-        if (code !in 200..299) {
-            return CastHelper.CastResult(
-                false,
-                if (code == 404) {
-                    "El Reproductor de Roku no está instalado en la tele. " +
-                        "Búscalo gratis en la tienda de Roku (Streaming Channels)."
-                } else {
-                    "No pude abrir el Reproductor de Roku en la tele (código $code)."
-                }
-            )
-        }
-        // En este camino no hay canal receptor: se olvida el
-        // anterior para que el reproductor no mande comandos a
-        // una sesión vieja.
-        CastSession.receiver = null
-        CastSession.receiverState = null
-        CastSession.receiverPosition = -1.0
-        CastSession.receiverDuration = -1.0
-        return CastHelper.CastResult(
-            true,
-            "Mandando «${media.displayName.take(60)}» a la tele…"
+        if (!res.ok) return res
+        // El teléfono es el servidor: si se cierra la app, el
+        // video se corta en la tele.
+        return res.copy(
+            message = res.message +
+                " Mantén la app abierta mientras se ve."
         )
     }
 }
