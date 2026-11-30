@@ -22,18 +22,33 @@ import java.io.File
  */
 object VideoCodec {
 
+    /** Posición del átomo `moov` (el índice del MP4) respecto a
+     *  `mdat` (los datos de video): si va al FINAL, el reproductor
+     *  tiene que pedir el final del archivo antes de empezar (por
+     *  eso importan los rangos de sufijo del servidor local). */
+    enum class MoovPosition { INICIO, FINAL }
+
     /** Códecs de un video: MIMEs reales y nombres para mostrar. */
     data class CodecInfo(
         val videoMime: String?,
         val audioMime: String?,
         val videoName: String,
         val audioName: String,
-        val compatible: Boolean
+        val compatible: Boolean,
+        /** Dónde va el índice `moov` (solo archivos locales). */
+        val moovPosition: MoovPosition? = null
     ) {
-        /** «Video: H.264 • Audio: AAC» (sin audio: «Video: H.264»). */
-        fun describe(): String =
-            if (audioMime == null) "Video: $videoName"
+        /** «Video: H.264 • Audio: AAC» (sin audio: «Video: H.264»).
+         *  Con índice conocido: «… • Índice: final/inicio». */
+        fun describe(): String {
+            val base = if (audioMime == null) "Video: $videoName"
             else "Video: $videoName • Audio: $audioName"
+            return when (moovPosition) {
+                MoovPosition.INICIO -> "$base • Índice: inicio"
+                MoovPosition.FINAL -> "$base • Índice: final"
+                null -> base
+            }
+        }
 
         /** El códec que la tele no soporta («HEVC», «VP9», «Opus»…),
          *  o null si es compatible. */
@@ -231,5 +246,99 @@ object VideoCodec {
             } catch (e: Exception) {
             }
         }
+    }
+
+    /** Posición del átomo `moov` (el índice) en un MP4 local, o
+     *  null si no es MP4, no trae `moov` o no se puede saber. Solo
+     *  lee las cabeceras de las cajas de nivel superior (barato:
+     *  no lee los datos de video). */
+    fun moovPosition(file: File): MoovPosition? {
+        return try {
+            java.io.FileInputStream(file).buffered().use { input ->
+                moovPosition(input, file.length())
+            }
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    /** Igual, pero sobre un flujo ya abierto (para probarlo con
+     *  MP4s sintéticos en unit tests). `total` es el tamaño del
+     *  archivo en bytes. */
+    fun moovPosition(input: java.io.InputStream, total: Long): MoovPosition? {
+        var offset = 0L
+        var sawMoov = false
+        var sawMdat = false
+        val header = ByteArray(16)
+        while (offset + 8 <= total) {
+            if (readFully(input, header, 0, 8) < 8) return null
+            var size = ((header[0].toLong() and 0xFF) shl 24) or
+                ((header[1].toLong() and 0xFF) shl 16) or
+                ((header[2].toLong() and 0xFF) shl 8) or
+                (header[3].toLong() and 0xFF)
+            val type = String(header, 4, 4, Charsets.US_ASCII)
+            var headerLen = 8L
+            if (size == 1L) {
+                // Tamaño de 64 bits (largesize).
+                if (readFully(input, header, 8, 8) < 8) return null
+                var large = 0L
+                for (i in 8 until 16) {
+                    large = (large shl 8) or (header[i].toLong() and 0xFF)
+                }
+                size = large
+                headerLen = 16L
+            } else if (size == 0L) {
+                // La caja llega hasta el final del archivo.
+                size = total - offset
+            }
+            if (size < headerLen || offset + size > total) return null
+            when (type) {
+                "moov" -> {
+                    if (sawMdat) return MoovPosition.FINAL
+                    sawMoov = true
+                }
+                "mdat" -> {
+                    if (sawMoov) return MoovPosition.INICIO
+                    sawMdat = true
+                }
+            }
+            offset += size
+            if (!skipFully(input, size - headerLen)) return null
+        }
+        return null
+    }
+
+    /** Lee exactamente `len` bytes o menos si se acaba el flujo. */
+    private fun readFully(
+        input: java.io.InputStream,
+        buf: ByteArray,
+        off: Int,
+        len: Int
+    ): Int {
+        var read = 0
+        while (read < len) {
+            val n = input.read(buf, off + read, len - read)
+            if (n <= 0) break
+            read += n
+        }
+        return read
+    }
+
+    /** Salta exactamente `n` bytes; false si se acaba el flujo antes. */
+    private fun skipFully(input: java.io.InputStream, n: Long): Boolean {
+        var remaining = n
+        val scratch = ByteArray(8192)
+        while (remaining > 0) {
+            val skipped = input.skip(remaining)
+            if (skipped > 0) {
+                remaining -= skipped
+            } else {
+                // skip() puede devolver 0: se avanza leyendo.
+                val read = input.read(scratch, 0, minOf(scratch.size.toLong(), remaining).toInt())
+                if (read <= 0) return false
+                remaining -= read
+            }
+        }
+        return true
     }
 }

@@ -591,7 +591,13 @@ class PortalActivity : AppCompatActivity() {
                 media.mime.startsWith("video/")
             ) {
                 val info = withContext(Dispatchers.IO) {
-                    VideoCodec.detectFile(media.file)
+                    val detected = VideoCodec.detectFile(media.file)
+                    // v1.2.1: posición del índice moov (inicio/final)
+                    // para el diagnóstico: un moov al final exige que
+                    // el servidor sirva bien los rangos de sufijo.
+                    detected?.copy(
+                        moovPosition = VideoCodec.moovPosition(media.file)
+                    )
                 }
                 if (info != null) {
                     binding.tvCodecInfo.text = info.describe()

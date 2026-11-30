@@ -201,4 +201,132 @@ class VideoCodecTest {
         val info = VideoCodec.assess("video/avc", "audio/opus")
         assertTrue(VideoCodec.warningText(info).contains("Opus"))
     }
+
+    // ---------- Posición del moov (v1.2.1) ----------
+
+    /** Una caja MP4 mínima: tamaño (4 bytes BE) + tipo + contenido. */
+    private fun caja(tipo: String, contenido: ByteArray = byteArrayOf(1, 2, 3, 4)): ByteArray {
+        val size = 8 + contenido.size
+        val out = java.io.ByteArrayOutputStream()
+        out.write(
+            byteArrayOf(
+                (size shr 24).toByte(), (size shr 16).toByte(),
+                (size shr 8).toByte(), size.toByte()
+            )
+        )
+        out.write(tipo.toByteArray(Charsets.US_ASCII))
+        out.write(contenido)
+        return out.toByteArray()
+    }
+
+    /** MP4 sintético con las cajas dadas, en ese orden. */
+    private fun mp4(vararg cajas: ByteArray): Pair<java.io.ByteArrayInputStream, Long> {
+        val out = java.io.ByteArrayOutputStream()
+        for (c in cajas) out.write(c)
+        val bytes = out.toByteArray()
+        return java.io.ByteArrayInputStream(bytes) to bytes.size.toLong()
+    }
+
+    private fun moovDe(vararg cajas: ByteArray): VideoCodec.MoovPosition? {
+        val (input, total) = mp4(*cajas)
+        return VideoCodec.moovPosition(input, total)
+    }
+
+    @Test
+    fun moovAntesDeMdatEsInicio() {
+        assertEquals(
+            VideoCodec.MoovPosition.INICIO,
+            moovDe(caja("ftyp"), caja("moov"), caja("mdat"))
+        )
+    }
+
+    @Test
+    fun moovDespuesDeMdatEsFinal() {
+        // El caso del video de Vimeo de Remy (moov al final).
+        assertEquals(
+            VideoCodec.MoovPosition.FINAL,
+            moovDe(caja("ftyp"), caja("mdat"), caja("moov"))
+        )
+    }
+
+    @Test
+    fun sinMoovNoSeSabe() {
+        assertNull(moovDe(caja("ftyp"), caja("mdat")))
+    }
+
+    @Test
+    fun soloMoovSinMdatNoSeSabe() {
+        assertNull(moovDe(caja("ftyp"), caja("moov")))
+    }
+
+    @Test
+    fun archivoQueNoEsMp4NoSeSabe() {
+        val bytes = "esto no es un mp4 ni de lejos".toByteArray(Charsets.US_ASCII)
+        val pos = VideoCodec.moovPosition(
+            java.io.ByteArrayInputStream(bytes), bytes.size.toLong()
+        )
+        assertNull(pos)
+    }
+
+    @Test
+    fun cajaConTamano64BitsSeLeeBien() {
+        // mdat con largesize (tamaño 1 + 8 bytes de tamaño real)
+        // seguida de moov → FINAL.
+        val contenido = byteArrayOf(9, 9, 9, 9)
+        val largeSize = 16L + contenido.size
+        val out = java.io.ByteArrayOutputStream()
+        out.write(byteArrayOf(0, 0, 0, 1)) // tamaño = 1 → largesize
+        out.write("mdat".toByteArray(Charsets.US_ASCII))
+        for (i in 7 downTo 0) out.write((largeSize shr (i * 8)).toInt() and 0xFF)
+        out.write(contenido)
+        val moov = caja("moov")
+        val all = java.io.ByteArrayOutputStream()
+        all.write(caja("ftyp"))
+        all.write(out.toByteArray())
+        all.write(moov)
+        val bytes = all.toByteArray()
+        assertEquals(
+            VideoCodec.MoovPosition.FINAL,
+            VideoCodec.moovPosition(
+                java.io.ByteArrayInputStream(bytes), bytes.size.toLong()
+            )
+        )
+    }
+
+    @Test
+    fun cajaConTamanoCeroLlegaHastaElFinal() {
+        // mdat con tamaño 0 (hasta EOF) y moov dentro no existe:
+        // no se puede saber.
+        val out = java.io.ByteArrayOutputStream()
+        out.write(caja("ftyp"))
+        out.write(byteArrayOf(0, 0, 0, 0)) // tamaño 0
+        out.write("mdat".toByteArray(Charsets.US_ASCII))
+        out.write(byteArrayOf(7, 7, 7, 7))
+        val bytes = out.toByteArray()
+        assertNull(
+            VideoCodec.moovPosition(
+                java.io.ByteArrayInputStream(bytes), bytes.size.toLong()
+            )
+        )
+    }
+
+    @Test
+    fun describeIncluyeIndiceFinal() {
+        val info = VideoCodec.assess("video/avc", "audio/mp4a-latm")
+            .copy(moovPosition = VideoCodec.MoovPosition.FINAL)
+        assertEquals("Video: H.264 • Audio: AAC • Índice: final", info.describe())
+    }
+
+    @Test
+    fun describeIncluyeIndiceInicio() {
+        val info = VideoCodec.assess("video/avc", "audio/mp4a-latm")
+            .copy(moovPosition = VideoCodec.MoovPosition.INICIO)
+        assertEquals("Video: H.264 • Audio: AAC • Índice: inicio", info.describe())
+    }
+
+    @Test
+    fun describeSinIndiceNoCambia() {
+        val info = VideoCodec.assess("video/avc", "audio/mp4a-latm")
+        assertEquals("Video: H.264 • Audio: AAC", info.describe())
+    }
 }

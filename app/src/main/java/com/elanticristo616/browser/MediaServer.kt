@@ -180,6 +180,14 @@ class MediaServer(port: Int) {
         out.flush()
     }
 
+    /** Resultado de interpretar un `Range` (RFC 7233). */
+    data class ParsedRange(
+        val start: Long,
+        val end: Long,
+        val partial: Boolean,
+        val unsatisfiable: Boolean = false
+    )
+
     /** Sirve el archivo en /media (GET, con Range 206 para buscar). */
     private fun handleMedia(
         out: BufferedOutputStream,
@@ -197,7 +205,27 @@ class MediaServer(port: Int) {
         }
         val mime = mimeFor(f.name)
         val total = f.length()
-        val (start, end, partial) = parseRange(rangeHeader, total)
+        if (total == 0L) {
+            // Archivo vacío: no hay nada que servir.
+            writeStatus(out, 200, "OK", mime, ByteArray(0))
+            return
+        }
+        val parsed = parseRange(rangeHeader, total)
+        if (parsed.unsatisfiable) {
+            // RFC 7233 §4.4: el rango pedido no se puede satisfacer
+            // (v1.2.1: antes se recortaba en silencio y se servían
+            // los bytes equivocados).
+            val headers416 = "HTTP/1.1 416 Range Not Satisfiable\r\n" +
+                "Content-Range: bytes */$total\r\n" +
+                "Content-Type: text/plain\r\n" +
+                "Content-Length: 0\r\n" +
+                "Accept-Ranges: bytes\r\n" +
+                "Connection: close\r\n\r\n"
+            out.write(headers416.toByteArray(Charsets.UTF_8))
+            out.flush()
+            return
+        }
+        val (start, end, partial) = parsed
         val length = (end - start + 1).coerceAtLeast(0)
         val headers = StringBuilder()
         if (partial) {
@@ -244,18 +272,6 @@ class MediaServer(port: Int) {
         out.flush()
     }
 
-    private fun parseRange(range: String?, total: Long): Triple<Long, Long, Boolean> {
-        if (range == null || !range.startsWith("bytes=")) {
-            return Triple(0L, total - 1, false)
-        }
-        val spec = range.removePrefix("bytes=").split("-")
-        val start = spec.getOrNull(0)?.toLongOrNull() ?: 0L
-        val end = spec.getOrNull(1)?.takeIf { it.isNotBlank() }?.toLongOrNull()
-            ?: (total - 1)
-        val clampedEnd = minOf(end, total - 1).coerceAtLeast(start)
-        return Triple(start.coerceAtLeast(0), clampedEnd, true)
-    }
-
     /** URL local del archivo que se está sirviendo, o null si no hay.
      *  Usa la IP del Wi-Fi (nunca la de los datos móviles): si la URL
      *  llevara la IP del operador, la tele no podría bajar el archivo.
@@ -273,6 +289,57 @@ class MediaServer(port: Int) {
     }
 
     companion object {
+        /**
+         * Interpreta `Range: bytes=...` según RFC 7233.
+         * - Sufijo `bytes=-N` → los últimos N bytes del archivo.
+         * - Abierto `bytes=S-` → de S al final.
+         * - Normal `bytes=S-E` (E se recorta al final del archivo).
+         * - Fuera de rango, invertido (E < S), vacío, no numérico o
+         *   con varios rangos → no satisfacible (el que llama
+         *   responde 416 Range Not Satisfiable).
+         * Sin cabecera válida → archivo completo (200).
+         *
+         * v1.2.1: el sufijo NO se manejaba. Para `bytes=-500000` el
+         * split daba ["", "500000"] y el servidor respondía 206 con
+         * los PRIMEROS 500000 bytes cuando la tele pidió los ÚLTIMOS.
+         * El reproductor de Roku pide el final del archivo para
+         * localizar el átomo `moov` cuando el MP4 no es faststart
+         * (moov al final); con los bytes equivocados no podía
+         * iniciar el video y el canal se quedaba en su pantalla de
+         * aviso (caso real de Remy: MP4 de Vimeo, 20 min, 241 MB).
+         */
+        internal fun parseRange(range: String?, total: Long): ParsedRange {
+            if (range == null || !range.startsWith("bytes=")) {
+                return ParsedRange(0L, (total - 1).coerceAtLeast(0L), false)
+            }
+            val spec = range.removePrefix("bytes=")
+            // Varios rangos: este servidor no sirve multipart.
+            if (spec.contains(",")) return ParsedRange(0L, 0L, false, true)
+            if (spec.startsWith("-")) {
+                // Sufijo: los últimos N bytes.
+                val suffix = spec.removePrefix("-").toLongOrNull()
+                if (suffix == null || suffix <= 0L || total <= 0L) {
+                    return ParsedRange(0L, 0L, false, true)
+                }
+                val start = maxOf(0L, total - suffix)
+                return ParsedRange(start, total - 1, true)
+            }
+            val parts = spec.split("-")
+            if (parts.size != 2) return ParsedRange(0L, 0L, false, true)
+            val start = parts[0].toLongOrNull()
+                ?: return ParsedRange(0L, 0L, false, true)
+            val end = if (parts[1].isBlank()) {
+                total - 1
+            } else {
+                parts[1].toLongOrNull()
+                    ?: return ParsedRange(0L, 0L, false, true)
+            }
+            if (start < 0L || end < start || start >= total) {
+                return ParsedRange(0L, 0L, false, true)
+            }
+            return ParsedRange(start, minOf(end, total - 1), true)
+        }
+
         /** IP del Wi-Fi desde WifiManager: la más fiable.
          *  connectionInfo.ipAddress viene en little-endian. Null sin Wi-Fi. */
         fun wifiIp(context: Context?): String? {
