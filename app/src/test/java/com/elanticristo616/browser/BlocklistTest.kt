@@ -197,7 +197,7 @@ class BlocklistTest {
     }
 
     @Test
-    fun `umuoekkwazn.com esta bloqueado con sus subdominios`() {
+    fun `umuoekkwazn esta bloqueado con sus subdominios`() {
         // v1.2.2: pagina que se le abria sola al usuario; se agrego
         // a mano a la lista (46,986 + 1 = 46,987).
         assertTrue(assetDomains.contains("umuoekkwazn.com"))
