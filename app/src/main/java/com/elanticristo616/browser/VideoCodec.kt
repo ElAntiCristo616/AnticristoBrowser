@@ -32,7 +32,7 @@ object VideoCodec {
     ) {
         /** «Video: H.264 • Audio: AAC» (sin audio: «Video: H.264»). */
         fun describe(): String =
-            if (audioName.isBlank()) "Video: $videoName"
+            if (audioMime == null) "Video: $videoName"
             else "Video: $videoName • Audio: $audioName"
 
         /** El códec que la tele no soporta («HEVC», «VP9», «Opus»…),
