@@ -193,6 +193,19 @@
                 android:textSize="17sp"
                 android:textStyle="bold" />
 
+            <!-- Códec del video de galería detectado (v1.2.0):
+                 «Video: H.264 • Audio: AAC». Solo se muestra tras
+                 elegir un video de la galería. -->
+            <TextView
+                android:id="@+id/tvCodecInfo"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:gravity="center"
+                android:textColor="@color/neo_muted"
+                android:textSize="13sp"
+                android:visibility="gone" />
+
             <!-- Favoritos -->
             <LinearLayout
                 android:layout_width="match_parent"

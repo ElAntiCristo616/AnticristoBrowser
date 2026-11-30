@@ -18,7 +18,10 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.elanticristo616.browser.databinding.ActivityPortalBinding
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 
 /**
  * CuteNovna Browser v1.1.0 — PANTALLA 2: EL LOBBY.
@@ -383,6 +386,19 @@ class PortalActivity : AppCompatActivity() {
         }
         binding.btnTransmitir.isEnabled = false
         lifecycleScope.launch {
+            // v1.2.0: si la URL delata un códec que la Roku no
+            // reproduce (.webm, .avi), avisar antes de mandar.
+            // .mp4/.mkv/.mov/.m3u8 no se pueden saber por la URL:
+            // se mandan como antes, sin avisar.
+            if (UniversalCast.activeTarget() is RokuCastTarget) {
+                val info = VideoCodec.fromUrl(link)
+                if (info != null && !info.compatible) {
+                    if (!preguntarCodec(info)) {
+                        binding.btnTransmitir.isEnabled = true
+                        return@launch
+                    }
+                }
+            }
             val res = UniversalCast.castVideo(
                 this@PortalActivity, link, "Video", fmt
             )
@@ -394,6 +410,26 @@ class PortalActivity : AppCompatActivity() {
             }
         }
     }
+
+    /** v1.2.0 — Diálogo de códec incompatible con la tele:
+     *  «Este video es HEVC, tu tele no lo reproduce…» con
+     *  «Mandar de todos modos» y «Cancelar». true = mandar igual. */
+    private suspend fun preguntarCodec(info: VideoCodec.CodecInfo): Boolean =
+        suspendCancellableCoroutine { cont ->
+            AlertDialog.Builder(this@PortalActivity)
+                .setTitle("Video no compatible con la tele")
+                .setMessage(VideoCodec.warningText(info))
+                .setPositiveButton("Mandar de todos modos") { _, _ ->
+                    if (cont.isActive) cont.resumeWith(Result.success(true))
+                }
+                .setNegativeButton("Cancelar") { _, _ ->
+                    if (cont.isActive) cont.resumeWith(Result.success(false))
+                }
+                .setOnCancelListener {
+                    if (cont.isActive) cont.resumeWith(Result.success(false))
+                }
+                .show()
+        }
 
     /** Saca el video del link con yt-dlp y lo manda a la tele.
      *  En Roku pasa por CastHelper.castLink (canal WVC); en
@@ -409,7 +445,10 @@ class PortalActivity : AppCompatActivity() {
                 if (target is RokuCastTarget) {
                     val res = CastHelper.castLink(
                         this@PortalActivity, RokuClient(target.ip), link,
-                        onProgress = { }
+                        onProgress = { },
+                        // v1.2.0: si yt-dlp dice que el video es
+                        // HEVC/VP9/AV1/Opus, avisar antes de mandar.
+                        onIncompatible = { info -> preguntarCodec(info) }
                     )
                     binding.btnTransmitir.isEnabled = true
                     Toast.makeText(this@PortalActivity, res.message, Toast.LENGTH_LONG).show()
@@ -481,6 +520,7 @@ class PortalActivity : AppCompatActivity() {
      *  desde la Galería (ACTION_SEND). */
     private fun prepararLocal(uri: Uri) {
         binding.btnGaleria.isEnabled = false
+        binding.tvCodecInfo.visibility = View.GONE
         Toast.makeText(this, "Copiando…", Toast.LENGTH_SHORT).show()
         lifecycleScope.launch {
             val media = GalleryCast.copyToCache(this@PortalActivity, uri)
@@ -541,6 +581,26 @@ class PortalActivity : AppCompatActivity() {
                     .apply()
             }
             updateTvCard()
+            // v1.2.0: antes de mandar, detectar el códec real del
+            // archivo (H.264/AAC o HEVC/VP9/Opus…). Solo en Roku y
+            // solo video: las fotos y el audio no tienen códec de
+            // video, y en Chromecast/DLNA los códecs que valen son
+            // otros. Si es compatible, se manda directo sin pasos
+            // extra; si no, se avisa y Remy decide.
+            if (target is RokuCastTarget && !media.isPhoto &&
+                media.mime.startsWith("video/")
+            ) {
+                val info = withContext(Dispatchers.IO) {
+                    VideoCodec.detectFile(media.file)
+                }
+                if (info != null) {
+                    binding.tvCodecInfo.text = info.describe()
+                    binding.tvCodecInfo.visibility = View.VISIBLE
+                }
+                if (info != null && !info.compatible) {
+                    if (!preguntarCodec(info)) return@launch
+                }
+            }
             val res = GalleryCast.castLocal(this@PortalActivity, target, media)
             Toast.makeText(this@PortalActivity, res.message, Toast.LENGTH_LONG).show()
         }

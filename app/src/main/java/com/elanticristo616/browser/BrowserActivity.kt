@@ -1246,7 +1246,10 @@ class BrowserActivity : AppCompatActivity() {
                     HlsParser.parseVariants(
                         hlsMaster, referer = currentUrl, cookie = cookie
                     ).map {
-                        YtDlpExtractor.QualityOption(it.height, it.url, "hls")
+                        // v1.2.0: el CODECS del manifiesto viaja en la
+                        // opción, para avisar si la tele no lo reproduce.
+                        val (vc, ac) = VideoCodec.splitCodecs(it.codecs)
+                        YtDlpExtractor.QualityOption(it.height, it.url, "hls", vc, ac)
                     }
                 } else {
                     emptyList()
@@ -1430,6 +1433,37 @@ class BrowserActivity : AppCompatActivity() {
                 .show()
             return
         }
+        // v1.2.0: si se sabe el códec (yt-dlp, CODECS del HLS o la
+        // extensión) y la tele es Roku, avisar antes de mandar si
+        // la tele no lo reproduce. En Chromecast/DLNA no se avisa:
+        // los códecs que valen ahí son otros.
+        val info = if (target is RokuCastTarget) {
+            VideoCodec.fromYtDlp(opt.vcodec, opt.acodec) ?: VideoCodec.fromUrl(opt.url)
+        } else {
+            null
+        }
+        if (info != null && !info.compatible) {
+            AlertDialog.Builder(this)
+                .setTitle("Video no compatible con la tele")
+                .setMessage(VideoCodec.warningText(info))
+                .setPositiveButton("Mandar de todos modos") { _, _ ->
+                    mandarVideoElegido(video, opt, info)
+                }
+                .setNegativeButton("Cancelar", null)
+                .show()
+            return
+        }
+        mandarVideoElegido(video, opt, info)
+    }
+
+    /** El envío en sí (tras el chequeo de códec): cierra la hoja,
+     *  pausa el video del teléfono, muestra la barra y manda el
+     *  video a la tele vinculada. */
+    private fun mandarVideoElegido(
+        video: DetectedVideo,
+        opt: YtDlpExtractor.QualityOption,
+        info: VideoCodec.CodecInfo?
+    ) {
         hojaVideos?.dismiss()
         pausarVideoDelTelefono()
         castActive = true
@@ -1437,7 +1471,8 @@ class BrowserActivity : AppCompatActivity() {
         currentTitle = tituloPara(video)
         binding.tvPlayerTitle.text = currentTitle
         binding.castBar.visibility = View.VISIBLE
-        binding.tvCastBarStatus.text = "Mandando video a la tele…"
+        // v1.2.0: el códec detectado se ve en el estado de la barra.
+        binding.tvCastBarStatus.text = info?.describe() ?: "Mandando video a la tele…"
         binding.seekCast.max = 0
         binding.seekCast.progress = 0
         binding.tvCastTime.text = "0:00 / 0:00"

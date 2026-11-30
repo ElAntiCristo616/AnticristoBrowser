@@ -11,7 +11,19 @@ import java.net.URL
  */
 object HlsParser {
 
-    data class Variant(val height: Int, val url: String, val bandwidth: Long = 0)
+    /** v1.2.0: `codecs` es el atributo CODECS de la variante
+     *  («avc1.640028,mp4a.40.2»): con él se sabe si la tele puede
+     *  reproducir la variante antes de mandarla. */
+    data class Variant(
+        val height: Int,
+        val url: String,
+        val bandwidth: Long = 0,
+        val codecs: String? = null
+    )
+
+    /** CODECS="..." de una línea #EXT-X-STREAM-INF, o null. */
+    fun parseCodecs(streamInfLine: String): String? =
+        Regex("""CODECS="([^"]+)"""").find(streamInfLine)?.groupValues?.getOrNull(1)
 
     /** Variantes del manifiesto maestro, ordenadas de mayor a menor altura.
      *  referer: URL de la página (muchos CDN lo exigen); cookie: cookies
@@ -37,12 +49,13 @@ object HlsParser {
                 val bw = Regex("""BANDWIDTH=(\d+)""").find(line)
                     ?.groupValues?.getOrNull(1)?.toLongOrNull() ?: 0L
                 val height = res?.groupValues?.getOrNull(2)?.toIntOrNull() ?: 0
+                val codecs = parseCodecs(line)
                 // La URI viene en la siguiente línea que no es comentario
                 var j = i + 1
                 while (j < lines.size && lines[j].trim().startsWith("#")) j++
                 val uri = lines.getOrNull(j)?.trim().orEmpty()
                 if (uri.isNotBlank() && height > 0) {
-                    out += Variant(height, resolve(masterUrl, uri), bw)
+                    out += Variant(height, resolve(masterUrl, uri), bw, codecs)
                 }
                 i = j
             }

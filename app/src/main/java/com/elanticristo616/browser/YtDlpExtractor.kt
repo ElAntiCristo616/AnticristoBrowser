@@ -27,19 +27,31 @@ object YtDlpExtractor {
 
     class YtDlpException(message: String) : Exception(message)
 
-    /** Video listo para mandar a la tele. fmt: mp4 | hls | dash | mp3. */
+    /** Video listo para mandar a la tele. fmt: mp4 | hls | dash | mp3.
+     *  v1.2.0: vcodec/acodec de yt-dlp («avc1», «hev1», «vp09»,
+     *  «mp4a», «opus»…), para avisar si la tele no los reproduce. */
     data class ExtractedVideo(
         val title: String,
         val url: String,
         val fmt: String,
-        val height: Int
+        val height: Int,
+        val vcodec: String? = null,
+        val acodec: String? = null
     )
 
     /** Una calidad disponible para elegir.
      *  Altura 0 = solo audio SOLO si el formato es de audio (mp3/m4a);
      *  un video directo sin altura conocida se etiqueta "Video", nunca
-     *  "Audio" (ese era el bug que se veía en xHamster). */
-    data class QualityOption(val height: Int, val url: String, val fmt: String) {
+     *  "Audio" (ese era el bug que se veía en xHamster).
+     *  v1.2.0: vcodec/acodec (de yt-dlp o del CODECS del manifiesto
+     *  HLS) para la detección de códec antes de mandar a la tele. */
+    data class QualityOption(
+        val height: Int,
+        val url: String,
+        val fmt: String,
+        val vcodec: String? = null,
+        val acodec: String? = null
+    ) {
         val label: String get() = when {
             height > 0 -> "${height}p"
             fmt == "mp3" || fmt == "m4a" -> "Solo audio"
@@ -103,7 +115,7 @@ object YtDlpExtractor {
         val q = listQualities(context, link)
         val opt = pickOption(q.options, height)
             ?: throw YtDlpException("Ese enlace no trae un video que la tele pueda reproducir.")
-        return ExtractedVideo(q.title, opt.url, opt.fmt, opt.height)
+        return ExtractedVideo(q.title, opt.url, opt.fmt, opt.height, opt.vcodec, opt.acodec)
     }
 
     /** Elige la opción: la altura pedida; si no existe, la más alta
@@ -144,7 +156,7 @@ object YtDlpExtractor {
             .groupBy { it.height }
             .forEach { (h, list) ->
                 val best = list.first()
-                out += QualityOption(h, best.url!!, "mp4")
+                out += QualityOption(h, best.url!!, "mp4", best.vcodec, best.acodec)
             }
 
         // 2) HLS: expandir el manifiesto maestro a variantes
@@ -164,7 +176,10 @@ object YtDlpExtractor {
             if (variants.isNotEmpty()) {
                 for (v in variants) {
                     if (out.none { it.height == v.height }) {
-                        out += QualityOption(v.height, v.url, "hls")
+                        // v1.2.0: el CODECS del manifiesto dice si la
+                        // tele puede con esa variante (HEVC/VP9 no).
+                        val (vc, ac) = VideoCodec.splitCodecs(v.codecs)
+                        out += QualityOption(v.height, v.url, "hls", vc, ac)
                     }
                 }
             } else if (out.none { it.height == hls.height }) {

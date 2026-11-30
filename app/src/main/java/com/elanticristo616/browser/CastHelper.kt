@@ -162,14 +162,18 @@ object CastHelper {
     /** Pega un enlace (YouTube, TikTok, X, Instagram, Facebook…),
      *  saca el video directo con yt-dlp en la calidad elegida
      *  (por defecto la más alta) y lo manda al canal receptor.
-     *  onProgress avisa en qué paso va («Extrayendo video…»). */
+     *  onProgress avisa en qué paso va («Extrayendo video…»).
+     *  v1.2.0: onIncompatible se llama si yt-dlp reporta un códec
+     *  que la tele no reproduce (HEVC/VP9/AV1/Opus): si devuelve
+     *  false, no se manda nada. Si es null, se manda como antes. */
     suspend fun castLink(
         context: Context,
         client: RokuClient,
         link: String,
         height: Int? = null,
         headers: Map<String, String>? = null,
-        onProgress: (String) -> Unit = {}
+        onProgress: (String) -> Unit = {},
+        onIncompatible: (suspend (VideoCodec.CodecInfo) -> Boolean)? = null
     ): CastResult {
         val video = try {
             onProgress("Extrayendo video…")
@@ -181,6 +185,19 @@ object CastHelper {
                 false,
                 "No pude sacar el video de ese enlace (${e.message?.take(100) ?: "error"})."
             )
+        }
+        if (onIncompatible != null) {
+            val info = VideoCodec.fromYtDlp(video.vcodec, video.acodec)
+            if (info != null && !info.compatible) {
+                val seguir = try {
+                    onIncompatible(info)
+                } catch (e: Exception) {
+                    true
+                }
+                if (!seguir) {
+                    return CastResult(false, "Cancelado: el video no se mandó a la tele.")
+                }
+            }
         }
         onProgress("Mandando «${video.title.take(50)}» a la tele…")
         return castUrl(context, client, video.url, video.title, "video", video.fmt, headers)
