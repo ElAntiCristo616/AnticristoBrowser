@@ -280,9 +280,12 @@ class BrowserActivity : AppCompatActivity() {
             avisoConfigBloqueada()
             binding.webView.loadUrl("https://duckduckgo.com")
             binding.etDireccion.setText("https://duckduckgo.com")
-        } else {
-            binding.webView.loadUrl(startUrl)
+        } else if (cargarUrlSiPermitida(startUrl)) {
             binding.etDireccion.setText(startUrl)
+        } else {
+            // v1.2.2: el enlace inicial venía de un dominio bloqueado.
+            binding.webView.loadUrl("https://duckduckgo.com")
+            binding.etDireccion.setText("https://duckduckgo.com")
         }
     }
 
@@ -533,6 +536,29 @@ class BrowserActivity : AppCompatActivity() {
         }
     }
 
+    /**
+     * v1.2.2: carga una URL solo si no está vetada por la lista de
+     * bloqueo. `loadUrl` directo NO pasa por shouldOverrideUrlLoading
+     * (ese solo se invoca para clics dentro de la página) y el
+     * interceptor excluye el marco principal a propósito; sin esta
+     * guarda, escribir una URL bloqueada en la barra la cargaba
+     * igual. Si está vetada se avisa con un toast y nos quedamos
+     * donde estábamos. Devuelve true si cargó.
+     */
+    private fun cargarUrlSiPermitida(url: String): Boolean {
+        val currentHost = try {
+            android.net.Uri.parse(currentUrl).host?.lowercase()
+        } catch (e: Exception) {
+            null
+        }
+        if (Blocklist.shouldVetoNavigation(url, currentHost)) {
+            Toast.makeText(this, "Página bloqueada", Toast.LENGTH_SHORT).show()
+            return false
+        }
+        binding.webView.loadUrl(url)
+        return true
+    }
+
     private fun irA(text: String) {
         val t = text.trim()
         if (t.isBlank()) return
@@ -546,7 +572,7 @@ class BrowserActivity : AppCompatActivity() {
             avisoConfigBloqueada()
             return
         }
-        binding.webView.loadUrl(url)
+        cargarUrlSiPermitida(url)
     }
 
     // ---------- Configuración bloqueada ----------

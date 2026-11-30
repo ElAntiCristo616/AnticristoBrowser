@@ -7,10 +7,11 @@ import java.util.Locale
 /**
  * CuteNovna Browser v1.1.5 — BLOQUEO DE ANUNCIOS A NIVEL DE PETICIÓN.
  *
- * Lista: `assets/ad-blocklist.txt` (46,986 dominios base, generada
+ * Lista: `assets/ad-blocklist.txt` (46,987 dominios: 46,986 generados
  * con tools/gen_blocklist.py a partir de EasyList —dual CC BY-SA 3.0 /
  * GPLv3— + DuckDuckGo Tracker Blocklist —CC BY-NC-SA 4.0— + redes de
- * anuncios de streaming/porno). Matching por sufijo: si
+ * anuncios de streaming/porno, + 1 agregado a mano en v1.2.2:
+ * umuoekkwazn.com). Matching por sufijo: si
  * "doubleclick.net" está en la lista, "ads.doubleclick.net" y
  * "g.doubleclick.net" también caen.
  *

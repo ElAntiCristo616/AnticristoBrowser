@@ -197,6 +197,34 @@ class BlocklistTest {
     }
 
     @Test
+    fun `umuoekkwazn.com esta bloqueado con sus subdominios`() {
+        // v1.2.2: pagina que se le abria sola al usuario; se agrego
+        // a mano a la lista (46,986 + 1 = 46,987).
+        assertTrue(assetDomains.contains("umuoekkwazn.com"))
+        assertTrue(Blocklist.isBlockedHost("umuoekkwazn.com"))
+        assertTrue(Blocklist.isBlockedHost("www.umuoekkwazn.com"))
+        assertTrue(Blocklist.isBlockedHost("sub.umuoekkwazn.com"))
+        assertTrue(
+            Blocklist.shouldVetoNavigation("https://umuoekkwazn.com/")
+        )
+        assertTrue(
+            Blocklist.shouldVetoNavigation(
+                "https://www.umuoekkwazn.com/pagina?x=1"
+            )
+        )
+        assertTrue(
+            Blocklist.shouldBlockRequest(
+                "https://umuoekkwazn.com/anuncio.js", false
+            )
+        )
+        // Un dominio normal sigue permitido.
+        assertFalse(Blocklist.isBlockedHost("duckduckgo.com"))
+        assertFalse(
+            Blocklist.shouldVetoNavigation("https://duckduckgo.com/?q=x")
+        )
+    }
+
+    @Test
     fun `el cargador ignora comentarios y lineas vacias`() {
         val reader: BufferedReader = BufferedReader(
             StringReader("# comentario\n\ndoubleclick.net\n\nEXOCLOCK.COM\n")
