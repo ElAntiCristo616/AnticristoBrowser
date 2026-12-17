@@ -6,6 +6,12 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+    <!-- v1.2.3: servicio en primer plano para que la película de
+         galería siga en la tele aunque Remy se salga de la app, y
+         notificaciones para sus controles (Pausar / Quitar). -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
         android:allowBackup="true"
@@ -52,6 +58,15 @@
             android:name=".BrowserActivity"
             android:exported="false"
             android:screenOrientation="portrait" />
+        <!-- v1.2.3: reproductor de la transmisión de galería -->
+        <activity
+            android:name=".GalleryPlayerActivity"
+            android:exported="false"
+            android:screenOrientation="portrait" />
+        <service
+            android:name=".CastForegroundService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
     </application>
 
 </manifest>

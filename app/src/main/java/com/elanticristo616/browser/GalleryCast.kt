@@ -200,11 +200,12 @@ object GalleryCast {
             )
         }
         if (!res.ok) return res
-        // El teléfono es el servidor: si se cierra la app, el
-        // video se corta en la tele.
+        // v1.2.3: el teléfono sigue siendo el servidor, pero ya no
+        // hay que mantener la app abierta: el servicio en primer
+        // plano mantiene viva la transmisión fuera de la app.
         return res.copy(
             message = res.message +
-                " Mantén la app abierta mientras se ve."
+                " Puedes salirte de la app, sigue en la tele."
         )
     }
 }

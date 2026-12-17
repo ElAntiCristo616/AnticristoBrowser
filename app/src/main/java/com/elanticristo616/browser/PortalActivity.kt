@@ -118,6 +118,13 @@ class PortalActivity : AppCompatActivity() {
         // Galería (v1.1.8): video o foto del teléfono a la tele.
         binding.btnGaleria.setOnClickListener { abrirGaleria() }
 
+        // v1.2.3: volver al reproductor mientras la película de
+        // galería sigue en la tele.
+        binding.btnReproductor.setOnClickListener {
+            startActivity(Intent(this, GalleryPlayerActivity::class.java))
+        }
+        updatePlayerButton()
+
         // Favoritos
         binding.tvAgregarFav.setOnClickListener { agregarFavorito() }
         refreshFavorites()
@@ -193,6 +200,7 @@ class PortalActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         updateTvCard()
+        updatePlayerButton()
         refreshFavorites()
         refreshHistory()
         // Compartido desde la Galería (ACTION_SEND): el video
@@ -207,7 +215,10 @@ class PortalActivity : AppCompatActivity() {
         // v1.1.1: además se cierra la sesión Cast para que el
         // receptor salga del modo Cast; antes la sesión quedaba viva
         // y la tele se quedaba en su pantalla idle.
-        if (isFinishing) {
+        // v1.2.3: con película de galería sonando NO se apaga nada
+        // al salir: sigue en la tele y solo «Quitar transmisión»
+        // la termina.
+        if (isFinishing && !CastSession.galleryActive) {
             UniversalCast.disconnectCastNow()
             CastSession.reset()
         }
@@ -609,7 +620,24 @@ class PortalActivity : AppCompatActivity() {
             }
             val res = GalleryCast.castLocal(this@PortalActivity, target, media)
             Toast.makeText(this@PortalActivity, res.message, Toast.LENGTH_LONG).show()
+            // v1.2.3: video/audio de galería a Roku abre su
+            // reproductor (barra para adelantar, pausa, quitar).
+            // Las fotos no llevan reproductor.
+            if (res.ok && target is RokuCastTarget && !media.isPhoto) {
+                GalleryPlayback.markActive(this@PortalActivity, target, media)
+                updatePlayerButton()
+                startActivity(
+                    Intent(this@PortalActivity, GalleryPlayerActivity::class.java)
+                )
+            }
         }
+    }
+
+    /** Muestra «Reproductor de la película» si hay transmisión de
+     *  galería activa o guardada para reengancharse. */
+    private fun updatePlayerButton() {
+        val show = CastSession.galleryActive || GalleryPlayback.hasSaved(this)
+        binding.btnReproductor.visibility = if (show) View.VISIBLE else View.GONE
     }
 
     // ---------- Favoritos ----------

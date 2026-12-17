@@ -193,6 +193,20 @@
                 android:textSize="17sp"
                 android:textStyle="bold" />
 
+            <!-- v1.2.3: volver al reproductor de la película de
+                 galería que sigue sonando en la tele. -->
+            <Button
+                android:id="@+id/btnReproductor"
+                android:layout_width="match_parent"
+                android:layout_height="56dp"
+                android:layout_marginTop="12dp"
+                android:background="@drawable/bg_card_dark"
+                android:text="▶  Reproductor de la película"
+                android:textColor="@color/neo_teal"
+                android:textSize="18sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
+
             <!-- Códec del video de galería detectado (v1.2.0):
                  «Video: H.264 • Audio: AAC». Solo se muestra tras
                  elegir un video de la galería. -->
