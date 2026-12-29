@@ -6,15 +6,34 @@
     </interface>
     <script type="text/brightscript" uri="pkg:/components/MainScene.brs" />
     <children>
-        <Rectangle id="bg" width="1920" height="1080" color="0x100D18FF" />
-        <Video id="video" width="1920" height="1080" enableUI="true" />
-        <Label id="titleLabel" translation="[80, 60]" width="1760" height="70"
-               font="font:LargeBoldSystemFont" color="0xE8C56FFF"
-               horizAlign="left" vertAlign="center" visible="false" />
-        <Label id="statusLabel" translation="[80, 940]" width="1760" height="60"
+        <!-- Diseno 1280x720 (hd): la tele de Remy corre en hd y con
+             coordenadas 1920 el lobby salia corrido a la derecha y
+             cortado. En teles fhd Roku escala el diseno hd. -->
+        <Rectangle width="1280" height="720" color="0x100D18FF" />
+        <Rectangle translation="[0, 0]" width="1280" height="10" color="0xE8C56FFF" />
+        <Video id="video" width="1280" height="720" visible="false" />
+        <Group id="lobby">
+            <Poster translation="[470, 60]" width="340" height="255" uri="pkg:/images/icon_hd.png" />
+            <Label translation="[140, 330]" width="1000" height="70"
+                   font="font:LargeBoldSystemFont" color="0xE8C56FFF"
+                   horizAlign="center" text="CuteNovna Player" />
+            <Label translation="[140, 410]" width="1000" height="45"
+                   font="font:MediumSystemFont" color="0xFFFFFFFF"
+                   horizAlign="center"
+                   text="Esperando video desde CuteNovna Browser" />
+            <Label translation="[240, 465]" width="800" height="80"
+                   font="font:SmallSystemFont" color="0xCFC4E8FF"
+                   horizAlign="center" wrap="true"
+                   text="En tu telefono abre CuteNovna Browser, elige un video y toca Transmitir. El video aparecera aqui en tu tele." />
+            <Label id="lobbyStatus" translation="[90, 560]" width="1100" height="90"
+                   font="font:MediumSystemFont" color="0xFFD97AFF"
+                   horizAlign="center" wrap="true" text="" />
+            <Label translation="[140, 665]" width="1000" height="35"
+                   font="font:SmallSystemFont" color="0x8A7FA8FF"
+                   horizAlign="center" text="v1.0.4" />
+        </Group>
+        <Label id="statusLabel" translation="[40, 620]" width="1200" height="70"
                font="font:MediumSystemFont" color="0xFFFFFFFF"
-               horizAlign="left" vertAlign="center"
-               text="CuteNovna Player - esperando video desde CuteNovna Browser" />
-        <BusySpinner id="spinner" translation="[910, 490]" visible="false" />
+               horizAlign="center" wrap="true" visible="false" />
     </children>
 </component>

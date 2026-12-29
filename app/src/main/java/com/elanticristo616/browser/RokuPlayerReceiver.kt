@@ -30,7 +30,8 @@ class RokuPlayerReceiver(
     /** URL a la que el canal reporta su estado: http://<ip-wifi>:<puerto>/remote_playback/<sesion> */
     private val callback = "$callbackBase/remote_playback/$sessionId"
 
-    private fun enc(value: String): String = URLEncoder.encode(value, "UTF-8")
+    private fun enc(value: String): String =
+        URLEncoder.encode(value, "UTF-8").replace("+", "%20")
 
     /** Abre el canal propio en la tele. Devuelve el código HTTP. */
     suspend fun launch(): Int = client.launchCode(CHANNEL_ID)

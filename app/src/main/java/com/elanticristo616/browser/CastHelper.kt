@@ -127,9 +127,14 @@ object CastHelper {
             kotlinx.coroutines.delay(500)
             activeTries++
         }
-        if (!greeted) {
-            // Respaldo: comando play por /input, por si el
-            // lanzamiento con parámetros no llegó al canal.
+        val yaReproduciendo = CastSession.receiverState == "buffering" ||
+            CastSession.receiverState == "playing"
+        if (!yaReproduciendo) {
+            // El saludo deviceInfo NO prueba que el video del
+            // lanzamiento haya llegado (2026-12-29: lobby mudo en
+            // la tele y «Mandando…» en el teléfono). Si el canal
+            // no reportó buffering/playing, se manda play por
+            // /input sí o sí.
             val playCode = try {
                 receiver.play(sendUrl, title, media, fmt, headers = headers)
             } catch (e: RokuException) {

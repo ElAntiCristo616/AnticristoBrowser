@@ -1,52 +1,50 @@
-' Escena principal: reproductor a pantalla completa.
-' Acepta dos entradas equivalentes:
-'  1) Lanzamiento ECP: /launch/dev?url=&title=&format=&callback=
-'  2) Comandos ECP /input: cmd=deviceConnect|play|pause|resume|
-'     stop|positionSet|positionGet con los mismos campos que ya
-'     mandaba CuteNovna Browser (url, tit, fmt, media, pos, ua,
-'     ref, ori, hdr, callback). Asi el seek exacto y los reportes
-'     de posicion siguen funcionando sin ningun canal de terceros.
 sub Init()
     m.video = m.top.findNode("video")
-    m.titleLabel = m.top.findNode("titleLabel")
+    m.lobby = m.top.findNode("lobby")
     m.statusLabel = m.top.findNode("statusLabel")
-    m.spinner = m.top.findNode("spinner")
+    m.lobbyStatus = m.top.findNode("lobbyStatus")
+    print "[CuteNovna] Init v1.0.4"
     m.callback = ""
-    m.currentTitle = ""
     m.hasContent = false
-
     m.video.notificationInterval = 1
     m.video.observeField("state", "OnVideoState")
     m.video.observeField("position", "OnVideoPosition")
-
     m.callbackTask = CreateObject("roSGNode", "CallbackTask")
-    m.callbackTask.control = "RUN"
-
     m.top.setFocus(true)
 end sub
 
+function GetStr(args as Object, key as String) as String
+    if args = invalid then return ""
+    value = args[key]
+    if value = invalid then return ""
+    if type(value) = "String" or type(value) = "roString" then return value
+    return ""
+end function
+
 sub onLaunchArgs()
-    args = m.top.launchArgs
-    if args = invalid then return
-    HandleArgs(args, true)
+    HandleArgs(m.top.launchArgs)
 end sub
 
 sub onInputArgs()
-    args = m.top.inputArgs
-    if args = invalid then return
-    HandleArgs(args, false)
+    HandleArgs(m.top.inputArgs)
 end sub
 
-sub HandleArgs(args as Object, isLaunch as Boolean)
-    if args.callback <> invalid and args.callback <> ""
-        m.callback = args.callback
+sub HandleArgs(args as Object)
+    if args = invalid then
+        print "[CuteNovna] HandleArgs: args invalid"
+        return
     end if
-
-    cmd = ""
-    if args.cmd <> invalid then cmd = LCase(args.cmd)
+    keys = ""
+    for each k in args
+        keys = keys + k + " "
+    end for
+    print "[CuteNovna] HandleArgs keys: " + keys
+    cb = GetStr(args, "callback")
+    if cb <> "" then m.callback = cb
+    cmd = LCase(GetStr(args, "cmd"))
 
     if cmd = "deviceconnect"
-        SendCallback("deviceInfo", { device: "CuteNovna Player", version: "1.0.0" })
+        SendCallback("deviceInfo", { device: "CuteNovna Player", version: "1.0.4" })
         return
     else if cmd = "pause"
         if m.hasContent then m.video.control = "pause"
@@ -57,63 +55,60 @@ sub HandleArgs(args as Object, isLaunch as Boolean)
     else if cmd = "stop"
         m.video.control = "stop"
         m.hasContent = false
-        ShowStatus("Transmision detenida")
+        m.video.visible = false
+        m.statusLabel.visible = false
+        m.lobby.visible = true
+        m.top.setFocus(true)
         SendState("stopped")
         return
     else if cmd = "positionset"
-        pos = 0.0
-        if args.position <> invalid then pos = Val(args.position)
-        if m.hasContent then m.video.seek = pos
+        if m.hasContent then m.video.seek = Val(GetStr(args, "position"))
         return
     else if cmd = "positionget"
         SendPosition()
         return
     end if
 
-    ' cmd=play o lanzamiento con url: reproducir
-    url = ""
-    if args.url <> invalid then url = args.url
-    if url = "" then return
-
-    title = "Video"
-    if args.title <> invalid and args.title <> "" then title = args.title
-    if args.tit <> invalid and args.tit <> "" then title = args.tit
-
-    fmt = ""
-    if args.format <> invalid then fmt = LCase(args.format)
-    if args.fmt <> invalid and args.fmt <> "" then fmt = LCase(args.fmt)
+    url = GetStr(args, "url")
+    if url = "" then
+        if cmd <> "" then
+            m.lobbyStatus.text = "Recibido comando: " + cmd + " (sin video)"
+        else
+            m.lobbyStatus.text = "Recibido sin video. Datos: " + keys
+        end if
+        print "[CuteNovna] sin url, cmd=" + cmd
+        return
+    end if
+    title = GetStr(args, "title")
+    if title = "" then title = GetStr(args, "tit")
+    if title = "" then title = "Video"
+    fmt = LCase(GetStr(args, "format"))
+    if fmt = "" then fmt = LCase(GetStr(args, "fmt"))
     if fmt = "" then fmt = GuessFormat(url)
-
-    media = "video"
-    if args.media <> invalid and args.media <> "" then media = LCase(args.media)
-
-    startPos = 0.0
-    if args.pos <> invalid then startPos = Val(args.pos)
-
-    PlayUrl(url, title, fmt, media, startPos, args)
+    PlayUrl(url, title, fmt, args)
 end sub
 
-sub PlayUrl(url as String, title as String, fmt as String, media as String, startPos as Float, args as Object)
+sub PlayUrl(url as String, title as String, fmt as String, args as Object)
     content = CreateObject("roSGNode", "ContentNode")
     content.url = url
     content.title = title
-    content.streamFormat = RokuFormat(fmt, media)
+    content.streamFormat = RokuFormat(fmt)
+    startPos = Val(GetStr(args, "pos"))
     if startPos > 0 then content.playStart = startPos
-
-    ' Headers que exigen algunas paginas (User-Agent/Referer/Origin)
     headers = []
-    if args.ua <> invalid and args.ua <> "" then headers.Push("User-Agent: " + args.ua)
-    if args.ref <> invalid and args.ref <> "" then headers.Push("Referer: " + args.ref)
-    if args.ori <> invalid and args.ori <> "" then headers.Push("Origin: " + args.ori)
+    ua = GetStr(args, "ua")
+    if ua <> "" then headers.Push("User-Agent: " + ua)
+    ref = GetStr(args, "ref")
+    if ref <> "" then headers.Push("Referer: " + ref)
+    ori = GetStr(args, "ori")
+    if ori <> "" then headers.Push("Origin: " + ori)
     if headers.Count() > 0 then content.httpHeaders = headers
-    content.httpSendClientCertificates = true
 
-    m.currentTitle = title
-    m.titleLabel.text = title
-    m.titleLabel.visible = true
-    ShowStatus("Cargando...")
-    m.spinner.visible = true
-
+    print "[CuteNovna] PlayUrl fmt=" + fmt + " len=" + Str(Len(url)) + " url=" + Left(url, 120)
+    m.lobbyStatus.text = "Recibido: " + title
+    m.lobby.visible = false
+    m.statusLabel.text = "Cargando: " + title
+    m.statusLabel.visible = true
     m.video.content = content
     m.video.visible = true
     m.video.setFocus(true)
@@ -122,7 +117,7 @@ sub PlayUrl(url as String, title as String, fmt as String, media as String, star
     SendState("buffering")
 end sub
 
-function RokuFormat(fmt as String, media as String) as String
+function RokuFormat(fmt as String) as String
     if fmt = "hls" or fmt = "m3u8" then return "hls"
     if fmt = "dash" or fmt = "mpd" then return "dash"
     if fmt = "mp3" then return "mp3"
@@ -143,36 +138,36 @@ end function
 
 sub OnVideoState()
     state = m.video.state
-    if state = "buffering"
-        m.spinner.visible = true
-        ShowStatus("Cargando...")
-        SendState("buffering")
-    else if state = "playing"
-        m.spinner.visible = false
-        m.titleLabel.visible = false
-        ShowStatus("")
+    print "[CuteNovna] video state=" + state
+    if state = "playing"
+        m.statusLabel.visible = false
         SendState("playing")
         SendPosition()
     else if state = "paused"
-        ShowStatus("Pausa - " + m.currentTitle)
         SendState("paused")
         SendPosition()
     else if state = "finished"
-        m.spinner.visible = false
-        ShowStatus("Termino el video")
+        m.video.visible = false
+        m.hasContent = false
+        m.statusLabel.visible = false
+        m.lobby.visible = true
+        m.top.setFocus(true)
         SendState("finished")
     else if state = "error"
-        m.spinner.visible = false
-        errText = "La tele no pudo reproducir ese video"
-        if m.video.errorMsg <> invalid and m.video.errorMsg <> ""
-            errText = errText + ": " + m.video.errorMsg
-        end if
-        ShowStatus(errText)
-        body = { state: "error" }
-        if m.video.errorCode <> invalid then body.errorcode = Str(m.video.errorCode).Trim()
-        SendCallback("state", body)
+        m.video.visible = false
+        m.hasContent = false
+        m.lobby.visible = true
+        errText = "Error al reproducir"
+        if m.video.errorCode <> invalid then errText = errText + " codigo " + Str(m.video.errorCode)
+        if m.video.errorMsg <> invalid and m.video.errorMsg <> "" then errText = errText + ": " + m.video.errorMsg
+        print "[CuteNovna] " + errText
+        m.lobbyStatus.text = errText
+        m.statusLabel.visible = false
+        m.top.setFocus(true)
+        SendState("error")
+    else if state = "buffering"
+        SendState("buffering")
     else if state = "stopped"
-        m.spinner.visible = false
         SendState("stopped")
     end if
 end sub
@@ -181,32 +176,27 @@ sub OnVideoPosition()
     SendPosition()
 end sub
 
-sub ShowStatus(text as String)
-    m.statusLabel.text = text
-    m.statusLabel.visible = (text <> "")
-end sub
-
 sub SendState(state as String)
     SendCallback("state", { state: state })
 end sub
 
 sub SendPosition()
     if m.callback = "" then return
-    pos = 0.0
-    dur = 0.0
-    if m.video.position <> invalid then pos = m.video.position
-    if m.video.duration <> invalid then dur = m.video.duration
-    SendCallback("position", { position: pos, duration: dur })
+    posSec = 0.0
+    durSec = 0.0
+    if m.video.position <> invalid then posSec = m.video.position
+    if m.video.duration <> invalid then durSec = m.video.duration
+    SendCallback("position", { position: posSec, duration: durSec })
 end sub
 
-sub SendCallback(event as String, body as Object)
+sub SendCallback(eventName as String, body as Object)
     if m.callback = "" then return
-    item = { url: m.callback + "/" + event, body: FormatJSON(body) }
-    m.callbackTask.queue = [item]
+    if m.callbackTask.state = "run" then return
+    m.callbackTask.url = m.callback + "/" + eventName
+    m.callbackTask.body = FormatJSON(body)
+    m.callbackTask.control = "RUN"
 end sub
 
-' Control remoto: Play pausa/reanuda, Left/Right saltan 10 s.
-' Fwd/Rew y la barra de trick play los maneja el nodo Video.
 function onKeyEvent(key as String, press as Boolean) as Boolean
     if not press then return false
     if not m.hasContent then return false
