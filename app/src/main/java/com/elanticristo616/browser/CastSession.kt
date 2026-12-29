@@ -29,7 +29,7 @@ object CastSession {
     var server: MediaServer? = null
 
     /** Canal receptor con el que se está transmitiendo ahora mismo. */
-    var receiver: WvcReceiver? = null
+    var receiver: RokuPlayerReceiver? = null
 
     /** Título de lo que se está transmitiendo (para la barra del
      *  navegador cuando se mandó desde el lobby, p. ej. Galería). */
@@ -54,8 +54,7 @@ object CastSession {
 
     /** Último deviceInfo que reportó el canal (llega al saludarlo con
      *  deviceConnect). Sirve para saber que el canal reconoció al
-     *  teléfono: sin este saludo el canal muestra su aviso de
-     *  «aplicación falsa / actualiza Web Video Caster». */
+     *  teléfono y está vivo (canal propio CuteNovna Player). */
     @Volatile
     var receiverDeviceInfo: String? = null
 

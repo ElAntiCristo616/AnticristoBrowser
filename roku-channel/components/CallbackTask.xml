@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<component name="CallbackTask" extends="Task">
+    <interface>
+        <!-- Cola de reportes: [{url: "...", body: "{...}"}, ...] -->
+        <field id="queue" type="array" />
+    </interface>
+    <script type="text/brightscript" uri="pkg:/components/CallbackTask.brs" />
+</component>

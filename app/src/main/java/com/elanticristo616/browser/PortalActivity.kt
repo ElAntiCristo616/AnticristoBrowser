@@ -47,7 +47,7 @@ import kotlinx.coroutines.withContext
  *   una foto de la galería del teléfono se copia al caché, se
  *   sirve por el servidor local y se manda a la tele elegida en
  *   la hoja de destinos por el mismo camino que los videos de
- *   internet (Roku: canal receptor WVC; Chromecast/DLNA: la URL
+ *   internet (Roku: canal propio CuteNovna Player; Chromecast/DLNA: la URL
  *   local). La v1.1.8 lo mandaba a Roku por el Reproductor
  *   (2213) y se abría vacío sin reproducir nada.
  *   También se recibe al compartir desde la Galería
@@ -443,7 +443,7 @@ class PortalActivity : AppCompatActivity() {
         }
 
     /** Saca el video del link con yt-dlp y lo manda a la tele.
-     *  En Roku pasa por CastHelper.castLink (canal WVC); en
+     *  En Roku pasa por CastHelper.castLink (canal propio); en
      *  Chromecast/DLNA, por la URL directa de yt-dlp. Si yt-dlp no
      *  puede con el link, se abre en el navegador para elegir el
      *  video ahí. */

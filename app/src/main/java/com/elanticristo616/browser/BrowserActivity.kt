@@ -313,7 +313,7 @@ class BrowserActivity : AppCompatActivity() {
                 }
             }
         }
-        // v1.1.9: si se está transmitiendo por WVC (p. ej. un video
+        // v1.1.9: si se está transmitiendo por el canal propio (p. ej. un video
         // de galería mandado desde el lobby) y la barra está oculta,
         // se muestra para poder pausar/adelantar desde aquí. Sin
         // esto la barra solo aparecía al transmitir desde el propio

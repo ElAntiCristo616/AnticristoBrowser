@@ -9,7 +9,7 @@ import java.io.File
  *
  * El problema: un MP4 es solo el contenedor. El video de adentro
  * puede ser HEVC (H.265), VP9 o AV1 y el audio Opus, y la tele
- * (canal receptor WVC 259656 en Roku) solo reproduce video H.264
+ * (canal propio CuteNovna Player en Roku) solo reproduce video H.264
  * con audio AAC/MP3. Antes la app mandaba el video sin revisar y
  * la tele lo rechazaba sin decir por qué (caso real de Remy:
  * MP4 de Vimeo, 20 min, 241 MB, ~480p, que sí se ve en la galería
@@ -100,7 +100,7 @@ object VideoCodec {
         "audio/raw", "audio/x-wav", "audio/wav"
     )
 
-    /** La tele (Roku/WVC) solo reproduce H.264. Sin track de video
+    /** La tele (Roku) solo reproduce H.264. Sin track de video
      *  (solo audio) no hay nada que objetar. Un códec desconocido
      *  NO se bloquea: se manda como antes. */
     fun isVideoCompatible(mime: String?): Boolean {

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<component name="MainScene" extends="Scene">
+    <interface>
+        <field id="launchArgs" type="assocarray" onChange="onLaunchArgs" />
+        <field id="inputArgs" type="assocarray" onChange="onInputArgs" />
+    </interface>
+    <script type="text/brightscript" uri="pkg:/components/MainScene.brs" />
+    <children>
+        <Rectangle id="bg" width="1920" height="1080" color="0x100D18FF" />
+        <Video id="video" width="1920" height="1080" enableUI="true" />
+        <Label id="titleLabel" translation="[80, 60]" width="1760" height="70"
+               font="font:LargeBoldSystemFont" color="0xE8C56FFF"
+               horizAlign="left" vertAlign="center" visible="false" />
+        <Label id="statusLabel" translation="[80, 940]" width="1760" height="60"
+               font="font:MediumSystemFont" color="0xFFFFFFFF"
+               horizAlign="left" vertAlign="center"
+               text="CuteNovna Player - esperando video desde CuteNovna Browser" />
+        <BusySpinner id="spinner" translation="[910, 490]" visible="false" />
+    </children>
+</component>

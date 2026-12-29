@@ -95,12 +95,19 @@ class RokuClient(val ip: String) {
         throw RokuException(fb, false, "DIAL $code, ECP $fb")
     }
 
-    /** POST a /input?... para hablar con un canal receptor (Web Video
-     *  Caster - Receiver). Devuelve el código HTTP real.
+    /** POST a /input?... para hablar con el canal propio
+     *  CuteNovna Player. Devuelve el código HTTP real.
      *  Lanza RokuException sin conexión. */
     suspend fun postInputCode(query: String): Int = withContext(Dispatchers.IO) {
         postCode("$base/input?$query")
     }
+
+    /** POST a /launch/<id>?<query> con parámetros propios del canal
+     *  (url/title/format/callback del canal CuteNovna Player). */
+    suspend fun launchQueryCode(id: String, query: String): Int =
+        withContext(Dispatchers.IO) {
+            postCode("$base/launch/$id?$query")
+        }
 
     /** Lanza Netflix por DIAL (abre la app). Revisa que esté instalada primero. */
     suspend fun launchNetflix(): Int = withContext(Dispatchers.IO) {

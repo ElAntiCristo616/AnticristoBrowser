@@ -9,7 +9,7 @@ import org.json.JSONObject
  * El flujo completo de transmitir al canal receptor, usado por la
  * pantalla de transmitir (navegador):
  *  1) levanta el servidor local (para el callback de estado),
- *  2) lanza el canal «Web Video Caster - Receiver» en la tele,
+ *  2) lanza el canal propio CuteNovna Player ya con el video,
  *  3) lo saluda (deviceConnect) y le manda el video (play).
  * Los errores llevan el motivo real en español, nunca un genérico.
  *
@@ -67,7 +67,7 @@ object CastHelper {
             )
         val callbackBase = "http://$wifiIp:${server.listeningPort}"
         val session = CastSession.newSessionId()
-        val receiver = WvcReceiver(client, callbackBase, session)
+        val receiver = RokuPlayerReceiver(client, callbackBase, session)
 
         // Las URLs de yt-dlp pueden ser larguísimas y el canal solo
         // acepta unas 3000 letras: si se pasa, la tele baja el video
@@ -78,8 +78,10 @@ object CastHelper {
             url
         }
 
+        CastSession.receiverDeviceInfo = null
+        CastSession.receiverState = null
         val launchCode = try {
-            receiver.launch()
+            receiver.launchWithVideo(sendUrl, title, media, fmt, headers)
         } catch (e: RokuException) {
             return@withContext CastResult(false, motivoDe(e))
         }
@@ -87,69 +89,58 @@ object CastHelper {
             return@withContext if (launchCode == 404) {
                 CastResult(
                     false,
-                    "El canal «Web Video Caster - Receiver» no está instalado en la tele. " +
-                        "Búscalo gratis en la tienda de Roku (Streaming Channels) e instálalo."
+                    "El canal propio CuteNovna Player no está instalado en la tele. " +
+                        "Instálalo una vez en modo desarrollador con el archivo " +
+                        "CuteNovnaPlayer-Roku.zip y vuelve a intentar."
                 )
             } else {
                 CastResult(
                     false,
-                    "No pude abrir el canal receptor en la tele (código $launchCode)."
+                    "No pude abrir CuteNovna Player en la tele (código $launchCode)."
                 )
             }
         }
 
-        // Saludo al canal (deviceConnect) con el apretón de manos
-        // completo, como lo hace la implementación de referencia
-        // ClearCast contra el canal v1.8.0: se espera a que el canal
-        // esté activo, se manda deviceConnect (solo welcomeMessage,
-        // sin ningún campo de versión: la referencia no manda otro) y
-        // se reintenta hasta 5 veces hasta que el canal responde con
-        // su deviceInfo. Antes se mandaba una sola vez y sin esperar
-        // respuesta, y el canal se quedaba en su pantalla de aviso
-        // («actualiza Web Video Caster… aplicación falsa»).
-        // Si el saludo no se completa, se sigue al play igual: lo que
-        // importa es el video.
-        CastSession.receiverDeviceInfo = null
-        try {
-            var activeTries = 0
-            while (activeTries < 20) {
-                val active = try { client.queryActiveApp() } catch (e: Exception) { null }
-                if (active?.id == WvcReceiver.CHANNEL_ID) break
-                kotlinx.coroutines.delay(500)
-                activeTries++
-            }
-        } catch (e: Exception) {
-            // Se sigue al saludo
-        }
+        // Esperar a que el canal propio esté activo y salude
+        // (deviceInfo) o ya reporte estado: el video ya va en los
+        // parámetros de lanzamiento, no se manda play otra vez
+        // para no reiniciar la carga.
         var greeted = false
-        for (attempt in 0 until 5) {
-            try {
-                receiver.deviceConnect()
-            } catch (e: Exception) {
-                // Se reintenta
-            }
-            var waited = 0
-            while (waited < 4) {
-                if (CastSession.receiverDeviceInfo != null) {
-                    greeted = true
-                    break
+        var activeTries = 0
+        while (activeTries < 20 && !greeted) {
+            val active = try { client.queryActiveApp() } catch (e: Exception) { null }
+            if (active?.id == RokuPlayerReceiver.CHANNEL_ID) {
+                try { receiver.deviceConnect() } catch (e: Exception) { }
+                var waited = 0
+                while (waited < 6) {
+                    if (CastSession.receiverDeviceInfo != null ||
+                        CastSession.receiverState != null
+                    ) {
+                        greeted = true
+                        break
+                    }
+                    kotlinx.coroutines.delay(500)
+                    waited++
                 }
-                kotlinx.coroutines.delay(500)
-                waited++
+                break
             }
-            if (greeted) break
+            kotlinx.coroutines.delay(500)
+            activeTries++
         }
-
-        val playCode = try {
-            receiver.play(sendUrl, title, media, fmt, headers = headers)
-        } catch (e: RokuException) {
-            return@withContext CastResult(false, motivoDe(e))
-        }
-        if (playCode !in 200..299) {
-            return@withContext CastResult(
-                false,
-                "El canal receptor respondió $playCode y no quiso el video."
-            )
+        if (!greeted) {
+            // Respaldo: comando play por /input, por si el
+            // lanzamiento con parámetros no llegó al canal.
+            val playCode = try {
+                receiver.play(sendUrl, title, media, fmt, headers = headers)
+            } catch (e: RokuException) {
+                return@withContext CastResult(false, motivoDe(e))
+            }
+            if (playCode !in 200..299) {
+                return@withContext CastResult(
+                    false,
+                    "CuteNovna Player respondió $playCode y no quiso el video."
+                )
+            }
         }
         CastSession.receiver = receiver
         CastSession.receiverTitle = title
@@ -208,8 +199,7 @@ object CastHelper {
      *  alimenta la barra de progreso. 2) si el canal no lo acepta,
      *  tecla ECP Fwd/Rew: el reproductor de Roku salta ~10 s.
      *  OJO: solo se puede comprobar en la tele real; si el canal
-     *  WVC no obedece ni positionSet ni Fwd/Rew, los saltos no
-     *  funcionarán y habrá que probar con Left/Right. */
+     *  El canal propio obedece positionSet (seek exacto). */
     suspend fun receiverSeekTo(posSeconds: Int): CastResult {
         val receiver = CastSession.receiver
             ?: return CastResult(false, "Nada transmitiendo ahora.")

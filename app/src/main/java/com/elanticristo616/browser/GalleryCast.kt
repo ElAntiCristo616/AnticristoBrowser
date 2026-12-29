@@ -17,12 +17,12 @@ import java.io.FileOutputStream
  * URIs de la Galería se pueden revocar), se sirve en
  * /media/<nombre> con Range (la tele puede buscar/adelantar) y
  * se manda la URL local al destino elegido por el mismo camino
- * que los videos de internet (canal receptor WVC en Roku,
+ * que los videos de internet (canal propio CuteNovna Player en Roku,
  * URL directa en Chromecast/DLNA).
  * La v1.1.8 mandaba la galería a Roku por ECP /launch/2213
  * (Reproductor de Roku) y el Reproductor se abría vacío en su
  * pantalla de ayuda sin reproducir nada (verificado en la tele
- * de Remy 2026-11-29): por WVC la barra de la app además sí
+ * de Remy 2026-11-29): por el canal propio la barra de la app además sí
  * maneja el video.
  * La URL local solo existe en la misma Wi-Fi, igual que el
  * servidor actual. El teléfono ES el servidor: la app debe
@@ -171,7 +171,7 @@ object GalleryCast {
                 false,
                 "No encontré la IP de tu Wi-Fi. Revisa que estés conectado al Wi-Fi."
             )
-        // Tipo de medio y formato para el canal receptor WVC
+        // Tipo de medio y formato para el canal propio CuteNovna Player
         // (video | audio | image; fmt mp4 | mp3). Las fotos van
         // como image, el audio como audio/mp3 y el video como
         // video/mp4 (archivo directo, sea mp4, mkv o mov).

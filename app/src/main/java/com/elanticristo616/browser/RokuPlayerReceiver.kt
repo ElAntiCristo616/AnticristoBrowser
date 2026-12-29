@@ -3,30 +3,28 @@ package com.elanticristo616.browser
 import java.net.URLEncoder
 
 /**
- * Habla con el canal receptor «Web Video Caster - Receiver» de la tele
- * (canal gratis de la tienda Roku, id 259656).
+ * Habla con el canal propio «CuteNovna Player» de la tele
+ * (roku-channel/ en este repo, instalado en modo desarrollador;
+ * su id ECP es "dev"). Desde v1.2.4 ya no se depende de ningún
+ * canal de terceros: el anterior bloqueó la transmisión el
+ * 2026-12-29 con aviso de aplicación falsa.
  *
- * Cómo funciona (protocolo público, documentado por el proyecto
- * abierto ClearCast a partir del canal v1.8.0):
- *  - Se lanza el canal por ECP: POST :8060/launch/259656
- *  - Se le mandan comandos por ECP: POST :8060/input?cmd=<cmd>&callback=<url>&...
- *  - El canal reproduce el video directo desde internet y reporta su
- *    estado con POST JSON a <callback>/<evento> (state, position...).
- *
- * Esto sustituye al Reproductor de Roku (canal 2213) para mandar videos:
- * Roku bloqueó el «Play on Roku» por URL desde OS 11.5, pero un canal
- * receptor lanzado por ECP y alimentado por /input sí funciona.
- * Implementación propia desde la descripción del protocolo; no se copió
- * código de ningún otro proyecto.
+ * Cómo funciona:
+ *  - Se lanza por ECP con el video:
+ *    POST :8060/launch/dev?url=...&title=...&format=hls|mp4&callback=...
+ *  - Comandos en vivo por ECP: POST :8060/input?cmd=<cmd>&callback=<url>&...
+ *    (pause, resume, stop, positionSet exacto, positionGet)
+ *  - El canal reproduce el video directo y reporta su estado con
+ *    POST JSON a <callback>/<evento> (state, position, deviceInfo).
  */
-class WvcReceiver(
+class RokuPlayerReceiver(
     private val client: RokuClient,
     callbackBase: String,
     sessionId: String
 ) {
     companion object {
-        /** Id del canal «Web Video Caster - Receiver» en la tienda Roku. */
-        const val CHANNEL_ID = "259656"
+        /** Id ECP del canal propio instalado en modo desarrollador. */
+        const val CHANNEL_ID = "dev"
     }
 
     /** URL a la que el canal reporta su estado: http://<ip-wifi>:<puerto>/remote_playback/<sesion> */
@@ -34,8 +32,33 @@ class WvcReceiver(
 
     private fun enc(value: String): String = URLEncoder.encode(value, "UTF-8")
 
-    /** Abre el canal receptor en la tele. Devuelve el código HTTP. */
+    /** Abre el canal propio en la tele. Devuelve el código HTTP. */
     suspend fun launch(): Int = client.launchCode(CHANNEL_ID)
+
+    /** Lanza el canal propio ya con el video:
+     *  POST :8060/launch/dev?url=&title=&format=&callback=&ua=&ref=&ori=
+     *  Si el canal ya estaba abierto, Roku le entrega los parámetros
+     *  como evento de entrada (supports_input_launch). */
+    suspend fun launchWithVideo(
+        url: String,
+        title: String,
+        media: String = "video",
+        fmt: String = "mp4",
+        headers: Map<String, String>? = null
+    ): Int {
+        val q = StringBuilder()
+        q.append("url=").append(enc(url))
+        q.append("&title=").append(enc(title))
+        q.append("&format=").append(enc(fmt))
+        q.append("&media=").append(enc(media))
+        q.append("&callback=").append(enc(callback))
+        if (!headers.isNullOrEmpty()) {
+            headers["User-Agent"]?.let { q.append("&ua=").append(enc(it)) }
+            headers["Referer"]?.let { q.append("&ref=").append(enc(it)) }
+            headers["Origin"]?.let { q.append("&ori=").append(enc(it)) }
+        }
+        return client.launchQueryCode(CHANNEL_ID, q.toString())
+    }
 
     /** Saluda al canal y le dice dónde reportar su estado. */
     suspend fun deviceConnect(): Int =

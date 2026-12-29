@@ -81,10 +81,28 @@ object YtDlpExtractor {
         }
     }
 
+    /** Normaliza enlaces que yt-dlp no siempre reconoce tal cual:
+     *  Twitch comparte VODs como twitch.tv/<canal>/v/<id>, pero el
+     *  extractor espera twitch.tv/videos/<id>. El HLS resultante se
+     *  manda al canal propio como cualquier otro (fmt=hls). */
+    fun normalizeLink(link: String): String {
+        val clean = link.trim()
+        val twitchVod = Regex(
+            """^(https?://(?:www\.|m\.)?twitch\.tv)/[^/?#]+/v/(\d+).*$""",
+            RegexOption.IGNORE_CASE
+        )
+        val match = twitchVod.find(clean)
+        return if (match != null) {
+            "${match.groupValues[1]}/videos/${match.groupValues[2]}"
+        } else {
+            clean
+        }
+    }
+
     private suspend fun getInfo(context: Context, link: String): VideoInfo =
         withContext(Dispatchers.IO) {
             ensureInit(context)
-            val request = YoutubeDLRequest(link.trim()).apply {
+            val request = YoutubeDLRequest(normalizeLink(link)).apply {
                 addOption("--no-playlist")
                 addOption("--socket-timeout", "10")
                 addOption("-R", "1")

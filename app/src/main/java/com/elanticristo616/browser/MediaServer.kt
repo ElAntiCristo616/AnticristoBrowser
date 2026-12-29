@@ -17,7 +17,7 @@ import kotlin.concurrent.thread
 
 /**
  * Servidor HTTP local en el teléfono (solo red Wi-Fi local, sin internet).
- * Sirve el archivo elegido para que el canal receptor WVC (o la tele
+ * Sirve el archivo elegido para que el canal propio CuteNovna Player (o la tele
  * Chromecast/DLNA) lo reproduzca: la URL local es
  * http://<ip-wifi>:<puerto>/media/<nombre>.
  * Soporta Range (206 Partial Content) para que la tele pueda buscar/adelantar.

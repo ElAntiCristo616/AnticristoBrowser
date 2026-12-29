@@ -148,7 +148,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="12dp"
-                    android:text="Para transmitir a una Roku necesitas instalar gratis en la tele el canal Web Video Caster - Receiver"
+                    android:text="Para transmitir a una Roku necesitas el canal propio CuteNovna Player instalado en la tele (modo desarrollador)"
                     android:textColor="@color/neo_text"
                     android:textSize="13sp" />
             </LinearLayout>

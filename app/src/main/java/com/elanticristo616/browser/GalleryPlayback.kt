@@ -129,7 +129,7 @@ object GalleryPlayback {
             val client = RokuClient(s.ip)
             // ¿Sigue el canal receptor abierto en la tele?
             val active = try { client.queryActiveApp() } catch (e: Exception) { null }
-            if (active?.id != WvcReceiver.CHANNEL_ID) {
+            if (active?.id != RokuPlayerReceiver.CHANNEL_ID) {
                 clearSaved(context)
                 return@withContext false
             }
@@ -145,7 +145,7 @@ object GalleryPlayback {
             val wifiIp = MediaServer.wifiIp(context) ?: MediaServer.localIp(context)
                 ?: return@withContext false
             CastSession.restoreSession(s.session)
-            val receiver = WvcReceiver(
+            val receiver = RokuPlayerReceiver(
                 client, "http://$wifiIp:${server.listeningPort}", s.session
             )
             CastSession.receiver = receiver
