@@ -3,7 +3,7 @@ sub Init()
     m.lobby = m.top.findNode("lobby")
     m.statusLabel = m.top.findNode("statusLabel")
     m.lobbyStatus = m.top.findNode("lobbyStatus")
-    print "[CuteNovna] Init v1.0.4"
+    print "[CuteNovna] Init v1.0.5"
     m.callback = ""
     m.hasContent = false
     m.video.notificationInterval = 1
@@ -44,7 +44,7 @@ sub HandleArgs(args as Object)
     cmd = LCase(GetStr(args, "cmd"))
 
     if cmd = "deviceconnect"
-        SendCallback("deviceInfo", { device: "CuteNovna Player", version: "1.0.4" })
+        SendCallback("deviceInfo", { device: "CuteNovna Player", version: "1.0.5" })
         return
     else if cmd = "pause"
         if m.hasContent then m.video.control = "pause"
@@ -84,7 +84,11 @@ sub HandleArgs(args as Object)
     if title = "" then title = "Video"
     fmt = LCase(GetStr(args, "format"))
     if fmt = "" then fmt = LCase(GetStr(args, "fmt"))
-    if fmt = "" then fmt = GuessFormat(url)
+    ' Defensa: la URL manda. Twitch llega como fmt=mp4 con URL .m3u8
+    ' y Roku marca error -5 "malformed data" (2026-12-29).
+    guessed = GuessFormat(url)
+    if guessed = "hls" or guessed = "dash" then fmt = guessed
+    if fmt = "" then fmt = guessed
     PlayUrl(url, title, fmt, args)
 end sub
 

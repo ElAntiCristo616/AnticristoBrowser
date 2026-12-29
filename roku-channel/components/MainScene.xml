@@ -30,7 +30,7 @@
                    horizAlign="center" wrap="true" text="" />
             <Label translation="[140, 665]" width="1000" height="35"
                    font="font:SmallSystemFont" color="0x8A7FA8FF"
-                   horizAlign="center" text="v1.0.4" />
+                   horizAlign="center" text="v1.0.5" />
         </Group>
         <Label id="statusLabel" translation="[40, 620]" width="1200" height="70"
                font="font:MediumSystemFont" color="0xFFFFFFFF"

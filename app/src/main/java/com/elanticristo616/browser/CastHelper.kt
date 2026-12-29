@@ -77,11 +77,19 @@ object CastHelper {
         } else {
             url
         }
+        // Defensa: una URL .m3u8/.mpd manda sobre el fmt declarado.
+        // Twitch reporta ext=mp4 con protocolo HLS; mandarlo como
+        // mp4 da error -5 «malformed data» en Roku (2026-12-29).
+        val realFmt = when {
+            url.contains(".m3u8") -> "hls"
+            url.contains(".mpd") -> "dash"
+            else -> fmt
+        }
 
         CastSession.receiverDeviceInfo = null
         CastSession.receiverState = null
         val launchCode = try {
-            receiver.launchWithVideo(sendUrl, title, media, fmt, headers)
+            receiver.launchWithVideo(sendUrl, title, media, realFmt, headers)
         } catch (e: RokuException) {
             return@withContext CastResult(false, motivoDe(e))
         }
@@ -136,7 +144,7 @@ object CastHelper {
             // no reportó buffering/playing, se manda play por
             // /input sí o sí.
             val playCode = try {
-                receiver.play(sendUrl, title, media, fmt, headers = headers)
+                receiver.play(sendUrl, title, media, realFmt, headers = headers)
             } catch (e: RokuException) {
                 return@withContext CastResult(false, motivoDe(e))
             }

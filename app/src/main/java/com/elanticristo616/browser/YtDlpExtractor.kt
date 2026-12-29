@@ -170,7 +170,14 @@ object YtDlpExtractor {
         // 1) MP4 combinado, una opción por altura (el primer formato
         // de cada altura: los combinados de la misma altura son
         // equivalentes para la tele).
-        formats.filter { isCombined(it) && it.ext == "mp4" && it.height > 0 }
+        // OJO: Twitch (y otros HLS) reportan ext="mp4" con protocolo
+        // m3u8 y URL .m3u8; si se mandan como fmt=mp4, Roku lee la
+        // playlist como MP4 y marca error -5 «malformed data»
+        // (2026-12-29). Esos van por la rama HLS de abajo.
+        formats.filter {
+            isCombined(it) && it.ext == "mp4" && it.height > 0 &&
+                !it.url!!.contains(".m3u8")
+        }
             .groupBy { it.height }
             .forEach { (h, list) ->
                 val best = list.first()
@@ -217,7 +224,12 @@ object YtDlpExtractor {
         if (out.isEmpty()) {
             val any = formats.firstOrNull { isCombined(it) }
             if (any != null) {
-                val fmt = if (any.url!!.contains(".mp3")) "mp3" else "mp4"
+                val fmt = when {
+                    any.url!!.contains(".m3u8") -> "hls"
+                    any.url!!.contains(".mpd") -> "dash"
+                    any.url!!.contains(".mp3") -> "mp3"
+                    else -> "mp4"
+                }
                 out += QualityOption(any.height, any.url!!, fmt)
             }
         }
